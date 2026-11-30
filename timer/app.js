@@ -1779,6 +1779,11 @@
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
       if ([].some.call(d.querySelectorAll('textarea'), function (t) { return t.value.trim(); })) return;
       d.close();
+      /* that click only closes the popup: whatever is under the mouse (the ? button, a link...) must not react to it */
+      var swallow = function (ev) { ev.preventDefault(); ev.stopPropagation(); };
+      root.document.addEventListener('click', swallow, true);
+      root.document.addEventListener('mouseup', swallow, true);
+      setTimeout(function () { root.document.removeEventListener('click', swallow, true); root.document.removeEventListener('mouseup', swallow, true); }, 350);
     }, true);
     root.document.addEventListener('cancel', function (e) {      // the popup's own Esc handling
       var d = e.target;

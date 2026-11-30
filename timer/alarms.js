@@ -91,8 +91,9 @@
       var nd = new Date(nx.at), dd = Math.round((new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()) - new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())) / 864e5);
       var dayTxt = dd <= 0 ? '' : dd === 1 ? 'Tomorrow ' : nd.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') + ' ';
       var msgTxt = nx.label || (nx.auto ? 'Claude limit resets' : 'Alarm');
-      btn.textContent = '⏰ ' + dayTxt + pad(nd.getHours()) + ':' + pad(nd.getMinutes()) + ' · ' + (msgTxt.length > 26 ? msgTxt.slice(0, 25) + '…' : msgTxt) + (list.length > 1 ? ' +' + (list.length - 1) : '');
-    } else btn.textContent = '⏰ No alarm';
+      btn.textContent = '⏰ ' + pad(nd.getHours()) + ':' + pad(nd.getMinutes());   // just the time (the message is in the tooltip and the list)
+      btn.title = 'Next alarm: ' + dayTxt + pad(nd.getHours()) + ':' + pad(nd.getMinutes()) + ' · ' + msgTxt;
+    } else btn.textContent = '⏰';
     btn.title = list.length ? 'Alarms: ' + list.map(function (a) { return pad(new Date(a.at).getHours()) + ':' + pad(new Date(a.at).getMinutes()) + (a.label ? ' ' + a.label : '') + ' (' + when(a.at) + ')'; }).join(' · ') : 'Alarms (none set)';
     if (!listEl) return;
     listEl.innerHTML = list.length ? list.map(function (a) {
