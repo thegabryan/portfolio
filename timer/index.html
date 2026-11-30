@@ -209,7 +209,7 @@
       r.el.classList.toggle('on', on);
       r.btn.classList.toggle('on', on);
       r.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      r.nblk.hidden = !(on && a !== 'paused');
+      r.nblk.hidden = !(on && (a === 'work' || a === 'workflow'));
       if (a === 'work') {
         workRem = tm.mode === 'running' ? Math.max(0, Math.ceil((tm.endAt - now) / 1000))
           : tm.mode === 'paused' ? Math.ceil(tm.remainingMs / 1000) : TSA.WORK_SEC;
@@ -496,11 +496,13 @@
   function row(x, kind, muted, btns) {
     return '<div class="lrow' + (TSA.newVideos(x).length ? ' hasnew' : '') + '"><div class="lmain">' + leadHtml(x) + '<div class="muted">' + muted + '</div>' + noteHtml(x) + '</div><div class="lbtns">' + chatBtns(x) + btns + pencil(x.id) + '</div></div>';
   }
-  var STAGE_TABS = [['due', 'Due now'], ['new', '🎬 New videos'], ['todo', 'To reach out'], ['A', 'A · Initiated'], ['B', 'B · Engaged'], ['C', 'C · Pitched'], ['D', 'D · Closed'], ['ni', 'Not interested']];
+  var STAGE_TABS = [['due', 'Due now'], ['new', '🎬 New videos'], ['todo', 'To reach out'], ['A', 'A · Initiated'], ['wait', '⏳ Waiting (revisit)'], ['B', 'B · Engaged'], ['C', 'C · Pitched'], ['D', 'D · Closed'], ['ni', 'Not interested']];
   var lstQ = '';
   var inTab = function (f, t) {
     if (t === 'ni') return !!f.ni;
     if (f.ni) return false;
+    if (t === 'wait') return TSA.isWaiting(f, Date.now());
+    if (f.stage === 'A' && TSA.isWaiting(f, Date.now())) return false;   // waiting for its revisit: only in Waiting
     return f.stage === t;
   };
   var stageOf = function (x, kind) { return kind === 'todo' ? '<b class="stg stgT">To reach out</b>' : (x.ni ? '<b class="stg stgN">Not interested</b> ' : '') + stageBadge(x); };
@@ -513,7 +515,7 @@
     var L = f.stage === 'A' ? f.log : f.stage === 'B' ? f.logB : f.logC, advLbl = { A: 'Engaged ✓', B: 'Pitched ✓', C: 'Closed ✓' };
     var total = f.log.length + f.logB.length + f.logC.length, btns;
     if (f.status === 'active') {
-      var isDue = f.due <= now;
+      var isDue = f.due <= now && !TSA.isWaiting(f, now);
       btns = '<button type="button" class="primary" data-fu-done="' + f.id + '">Followed up</button><button type="button" class="ghost" data-fu-adv="' + f.id + '" title="Move to the next stage (starts its own follow-ups)">' + advLbl[f.stage] + '</button><button type="button" class="ghost" data-fu-ni="' + f.id + '" title="Mark as not interested">Not interested</button><button type="button" class="ghost" data-fu-stop="' + f.id + '">Stop</button>';
       var ph = TSA.followPhase(f);
       return row(f, 'follow', stageOf(f) + ' · ' + (ph.kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[f.stage] + ' follow-ups' : '<span class="fuphase ' + ph.kind + '">' + ph.tag + '</span>') + ' · ' + (isDue ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(f.due)) + ' · outreach ' + dayLbl(f.started) + srcMail(f) + (ph.kind === 'normal' ? '' : '<span class="fuhow ' + ph.kind + '">' + ph.tip + '</span>'), btns);
@@ -529,8 +531,8 @@
   var lastTabsHtml = '';
   function paintLists() {
     var now = Date.now(), html = '', fl = TSA.followList(), td = TSA.todoList(), q = lstQ.trim().toLowerCase();
-    var cnt = { due: fl.filter(function (f) { return f.status === 'active' && f.due <= now; }).length, todo: td.length, 'new': TSA.newVideoEntries().length };
-    ['A', 'B', 'C', 'D', 'ni'].forEach(function (t) { cnt[t] = fl.filter(function (f) { return inTab(f, t); }).length; });
+    var cnt = { due: TSA.followDue(now).length, todo: td.length, 'new': TSA.newVideoEntries().length };
+    ['A', 'wait', 'B', 'C', 'D', 'ni'].forEach(function (t) { cnt[t] = fl.filter(function (f) { return inTab(f, t); }).length; });
     var th = STAGE_TABS.map(function (t) {
       return '<button type="button" class="ghost' + (!q && t[0] === lstTab ? ' on' : '') + (t[0] === 'due' && cnt.due ? ' hot' : '') + '" data-t="' + t[0] + '">' + t[1] + ' <i class="tcount">' + cnt[t[0]] + '</i></button>';
     }).join('');

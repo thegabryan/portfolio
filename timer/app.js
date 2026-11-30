@@ -592,7 +592,7 @@
   /* next follow-up date: 1 day after the stage started (or after the last follow-up: 2 days), from midnight */
   function pipeDue(f) {
     var st = f.stage, L = stageLog(f, st), base = L.length ? L[L.length - 1] : stageStart(f, st) || f.started;
-    var gap = L.length ? 2 : 1;
+    var gap = L.length || st === 'A' ? 2 : 1;   // every follow-up is 2 days after the previous one (stage A: the first one too)
     if (st === 'A' && f.ext !== false && L.length >= 4) gap = REVISIT_DAYS;   // revisits: 60 days after the last one (fine until day 90)
     var p = dayKey(base).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + gap);
     return d.getTime();
@@ -600,6 +600,8 @@
   /* Stage A: follow-ups 1-3 as always, #4 is the short closing message, then a revisit every 60-90 days (only with something new) until stopped. */
   var REVISIT_DAYS = 60, REVISIT_MAX = 90;
   var CLOSE_TEXT = 'I\'ll stop here. If editing becomes a bottleneck, reply anytime.';
+  /* after the closing message (follow-up 4) a lead waits for its revisit date: it lives in the "Waiting" list, not in the other lists */
+  function isWaiting(f, now) { return f.status === 'active' && !f.ni && f.stage === 'A' && f.ext !== false && f.log.length >= 4 && f.due > (now || Date.now()); }
   function followPhase(f) {
     var L = stageLog(f, f.stage), n = L.length;
     if (f.stage === 'A' && f.ext !== false) {
@@ -728,7 +730,7 @@
     save(); return true;
   }
   function followList() { return S.outreach.follow.slice(); }
-  function followDue(now) { now = now || Date.now(); return S.outreach.follow.filter(function (f) { return f.status === 'active' && f.due <= now; }).sort(function (a, b) { return a.due - b.due; }); }
+  function followDue(now) { now = now || Date.now(); return S.outreach.follow.filter(function (f) { return f.status === 'active' && f.due <= now && !isWaiting(f, now); }).sort(function (a, b) { return a.due - b.due; }); }
   /* 'Followed up': counts it, schedules the next one two days later; the third one finishes the reminders. */
   function followDone(id, now) {
     now = now || Date.now();
@@ -1788,7 +1790,7 @@
     boot: boot, get: function () { return S; }, reload: reload, save: save,
     storageOK: function () { return !memoryOnly; },
     switchTo: switchTo, newBlock: newBlock, setRange: setRange, rangeExport: rangeExport, download: download, setNote: setNote, setNoteAt: setNoteAt, noteTarget: noteTarget, allNotes: allNotes, heartbeat: heartbeat, tick: tick,
-    followPhase: followPhase,
+    followPhase: followPhase, isWaiting: isWaiting,
     outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },

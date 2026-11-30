@@ -273,7 +273,10 @@
       var m = e.data;
       if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'alarm') return;
       var at = Number(m.at); if (!at || !isFinite(at)) return;
-      upsertAt(String(m.id || 'claude-reset'), at, String(m.label || '').slice(0, 60));
+      /* the script re-sends every few seconds: fix the alarm when its time differs, add it only when it is a new time
+         (so an alarm you deleted by hand does not come back) */
+      var id = String(m.id || 'claude-reset'), cur = read().filter(function (a) { return a.id === id; })[0];
+      if (cur ? cur.at !== at : m.fresh !== false) upsertAt(id, at, String(m.label || '').slice(0, 60));
       window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'alarm-ok', id: m.id, at: at }, location.origin);
     });
   }
