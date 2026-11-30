@@ -55,17 +55,24 @@
   window.addEventListener('storage', function (e) { if (e.key === KEY) refreshUi(); });
 
   /* ---- adding / removing ---- */
-  function add(h, m, label, repeat) {
-    var list = read(); list.push({ id: uid(), h: h, m: m, label: String(label || '').slice(0, 60), repeat: repeat === 'daily' ? 'daily' : 'once', at: nextAt(h, m) });
+  /* the chosen day at h:m (YYYY-MM-DD); a time that has already passed falls back to the next time the clock shows h:m */
+  function atOn(day, h, m) {
+    var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || ''); if (!p) return nextAt(h, m);
+    var t = new Date(+p[1], +p[2] - 1, +p[3], h, m, 0, 0).getTime();
+    return t > Date.now() ? t : nextAt(h, m);
+  }
+  function add(h, m, label, repeat, day) {
+    var list = read(); list.push({ id: uid(), h: h, m: m, label: String(label || '').slice(0, 60), repeat: repeat === 'daily' ? 'daily' : 'once', at: atOn(day, h, m) });
     write(list); refreshUi();
   }
-  function update(id, h, m, label, repeat) {
+  function update(id, h, m, label, repeat, day) {
     var list = read(); list.forEach(function (a) {
       if (a.id !== id) return;
-      a.h = h; a.m = m; a.label = String(label || '').slice(0, 60); a.repeat = repeat === 'daily' ? 'daily' : 'once'; a.at = nextAt(h, m); a.auto = false;
+      a.h = h; a.m = m; a.label = String(label || '').slice(0, 60); a.repeat = repeat === 'daily' ? 'daily' : 'once'; a.at = atOn(day, h, m); a.auto = false;
     });
     write(list); refreshUi();
   }
+  function dayStr(ms) { var d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function remove(id) { write(read().filter(function (a) { return a.id !== id; })); refreshUi(); }
   /* Set by the userscript (id 'claude-reset'): one alarm at an exact time that is replaced when a new time arrives. */
   function upsertAt(id, at, label) {
@@ -80,7 +87,12 @@
     if (!btn) return;
     var list = read().sort(function (a, b) { return a.at - b.at; });
     var nx = list[0];
-    btn.textContent = nx ? '⏰ ' + pad(new Date(nx.at).getHours()) + ':' + pad(new Date(nx.at).getMinutes()) : '⏰';
+    if (nx) {
+      var nd = new Date(nx.at), dd = Math.round((new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()) - new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())) / 864e5);
+      var dayTxt = dd <= 0 ? '' : dd === 1 ? 'Tomorrow ' : nd.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') + ' ';
+      var msgTxt = nx.label || (nx.auto ? 'Claude limit resets' : 'Alarm');
+      btn.textContent = '⏰ ' + dayTxt + pad(nd.getHours()) + ':' + pad(nd.getMinutes()) + ' · ' + (msgTxt.length > 26 ? msgTxt.slice(0, 25) + '…' : msgTxt) + (list.length > 1 ? ' +' + (list.length - 1) : '');
+    } else btn.textContent = '⏰ No alarm';
     btn.title = list.length ? 'Alarms: ' + list.map(function (a) { return pad(new Date(a.at).getHours()) + ':' + pad(new Date(a.at).getMinutes()) + (a.label ? ' ' + a.label : '') + ' (' + when(a.at) + ')'; }).join(' · ') : 'Alarms (none set)';
     if (!listEl) return;
     listEl.innerHTML = list.length ? list.map(function (a) {
@@ -231,7 +243,7 @@
     dlg.innerHTML = '<h2>⏰ Alarms</h2>' +
       '<p class="muted">Rings (loud, repeating) while any page of this site is open. Times use the 24-hour clock.</p>' +
       '<div class="alform"><select id="alH" aria-label="Hour">' + opts(24) + '</select><b>:</b><select id="alM" aria-label="Minute">' + opts(60) + '</select>' +
-      '<input id="alLabel" type="text" maxlength="60" placeholder="Label (optional)" aria-label="Label">' +
+      '<input id="alDate" type="date" aria-label="Day" title="Day it rings"><input id="alLabel" type="text" maxlength="60" placeholder="Label (optional)" aria-label="Label">' +
       '<select id="alRep" aria-label="Repeat"><option value="once">Once</option><option value="daily">Every day</option></select>' +
       '<button type="button" class="primary" id="alAdd">Add</button><button type="button" class="ghost" id="alCancel" hidden>Cancel</button></div>' +
       '<div id="alList"></div><p class="muted" id="alTestMsg" style="margin:8px 0 0"></p><div class="drow"><button type="button" class="ghost" id="alTest">🔊 Test sound</button><button type="button" class="primary" id="alClose">Close</button></div>';
@@ -246,10 +258,11 @@
       endEdit(); refreshUi(); dlg.showModal();
     });
     var editId = '', addBtn = dlg.querySelector('#alAdd'), cancelBtn = dlg.querySelector('#alCancel');
-    var endEdit = function () { editId = ''; addBtn.textContent = 'Add'; cancelBtn.hidden = true; dlg.querySelector('#alLabel').value = ''; dlg.querySelector('#alRep').value = 'once'; };
+    var endEdit = function () { editId = ''; addBtn.textContent = 'Add'; cancelBtn.hidden = true; dlg.querySelector('#alLabel').value = ''; dlg.querySelector('#alRep').value = 'once'; dlg.querySelector('#alDate').value = dayStr(Date.now()); };
     addBtn.addEventListener('click', function () {
       var label = dlg.querySelector('#alLabel').value.trim(), rep = dlg.querySelector('#alRep').value;
-      if (editId) update(editId, +hSel.value, +mSel.value, label, rep); else add(+hSel.value, +mSel.value, label, rep);
+      var dayV = dlg.querySelector('#alDate').value;
+      if (editId) update(editId, +hSel.value, +mSel.value, label, rep, dayV); else add(+hSel.value, +mSel.value, label, rep, dayV);
       endEdit();
     });
     cancelBtn.addEventListener('click', endEdit);
@@ -257,7 +270,7 @@
       var ed = e.target.closest('[data-edit]');
       if (ed) {                                              // put the alarm in the form; Save changes it in place
         var al = read().filter(function (a) { return a.id === ed.dataset.edit; })[0]; if (!al) return;
-        editId = al.id; hSel.value = al.h; mSel.value = al.m;
+        editId = al.id; hSel.value = al.h; mSel.value = al.m; dlg.querySelector('#alDate').value = dayStr(al.at);
         dlg.querySelector('#alLabel').value = al.label || ''; dlg.querySelector('#alRep').value = al.repeat === 'daily' ? 'daily' : 'once';
         addBtn.textContent = 'Save changes'; cancelBtn.hidden = false; dlg.querySelector('#alLabel').focus(); return;
       }

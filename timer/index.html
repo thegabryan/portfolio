@@ -461,8 +461,8 @@
     var dv = function (ms) { return ms ? dkey(ms) : ''; };
     var right = f
       ? '<label>Stage<select id="edStage">' + ['A', 'B', 'C', 'D'].map(function (k) { return '<option value="' + k + '"' + (k === x.stage ? ' selected' : '') + '>' + k + ' · ' + TSA.STAGE_NAME[k] + '</option>'; }).join('') + '</select></label>' +
-        '<div class="edgrid"><label>Initiated (A)<input id="edDate" type="date" value="' + dkey(x.started) + '"></label><label>Engaged (B)<input id="edAtB" type="date" value="' + dv(x.at.B) + '"></label>' +
-        '<label>Pitched (C)<input id="edAtC" type="date" value="' + dv(x.at.C) + '"></label><label>Closed (D)<input id="edAtD" type="date" value="' + dv(x.at.D) + '"></label></div>' +
+        '<div class="edgrid"><label>Reached out<input id="edDate" type="date" value="' + dkey(x.started) + '"></label><label>Replied<input id="edAtB" type="date" value="' + dv(x.at.B) + '"></label>' +
+        '<label>Pitched<input id="edAtC" type="date" value="' + dv(x.at.C) + '"></label><label>Closed<input id="edAtD" type="date" value="' + dv(x.at.D) + '"></label></div>' +
         '<div class="edgrid3">' + nsel('edNA', x.ext === false ? TSA.STAGE_MAX.A : 12, Math.min(x.log.length, x.ext === false ? TSA.STAGE_MAX.A : 12), 'Follow-ups A' + (x.ext === false ? '' : ' (4 = closing msg, 5+ = revisits)'), x.ext !== false) + nsel('edNB', TSA.STAGE_MAX.B, Math.min(x.logB.length, TSA.STAGE_MAX.B), 'Follow-ups B') + nsel('edNC', TSA.STAGE_MAX.C, Math.min(x.logC.length, TSA.STAGE_MAX.C), 'Follow-ups C') + '</div>' +
         '<label class="chk"><input id="edNi" type="checkbox"' + (x.ni ? ' checked' : '') + '> Not interested</label>' +
         '<label class="chk"><input id="edStop" type="checkbox"' + (x.status === 'stopped' && !x.ni ? ' checked' : '') + '> Stop follow-up reminders</label>' +
@@ -485,7 +485,7 @@
     if (!$('edDlg').open) $('edDlg').showModal();
     $('edName').focus();
   }
-  var stageBadge = function (f) { return '<b class="stg stg' + f.stage + '">' + f.stage + ' · ' + TSA.STAGE_NAME[f.stage] + '</b>'; };
+  var stageBadge = function (f) { return '<b class="stg stg' + f.stage + '">' + TSA.STAGE_LABEL[f.stage] + '</b>'; };
   var srcMail = function (x) { return (x.source ? ' · ' + esc(x.source) : '') + (x.email ? ' · ✉️ ' + esc(x.email) : ''); };
   var vDate = function (ms) { return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
   var vAgo = function (ms) {   // "5 hours ago · Nov 25"
@@ -496,7 +496,7 @@
   function row(x, kind, muted, btns) {
     return '<div class="lrow' + (TSA.newVideos(x).length ? ' hasnew' : '') + '"><div class="lmain">' + leadHtml(x) + '<div class="muted">' + muted + '</div>' + noteHtml(x) + '</div><div class="lbtns">' + chatBtns(x) + btns + pencil(x.id) + '</div></div>';
   }
-  var STAGE_TABS = [['due', 'Due now'], ['new', '🎬 New videos'], ['todo', 'To reach out'], ['A', 'A · Initiated'], ['wait', '⏳ Waiting (revisit)'], ['B', 'B · Engaged'], ['C', 'C · Pitched'], ['D', 'D · Closed'], ['ni', 'Not interested']];
+  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
   var lstQ = '';
   var inTab = function (f, t) {
     if (t === 'ni') return !!f.ni;
@@ -512,7 +512,7 @@
     return [x.name, x.url, x.email, x.note, x.source, st, cs, TSA.videosFor(x).map(function (v) { return v.title; }).join(' ')].join(' ').toLowerCase();
   };
   function followRow(f, now) {
-    var L = f.stage === 'A' ? f.log : f.stage === 'B' ? f.logB : f.logC, advLbl = { A: 'Engaged ✓', B: 'Pitched ✓', C: 'Closed ✓' };
+    var L = f.stage === 'A' ? f.log : f.stage === 'B' ? f.logB : f.logC, advLbl = { A: 'Replied ✓', B: 'Pitched ✓', C: 'Closed ✓' };
     var total = f.log.length + f.logB.length + f.logC.length, btns;
     if (f.status === 'active') {
       var isDue = f.due <= now && !TSA.isWaiting(f, now);
@@ -712,14 +712,14 @@
       var html = '', now = Date.now();
       if (isTodo) html = b('primary', 'reach', 'Outreached ✓', 'Count it as outreached now') + b('ghost', 'todo-del', 'Remove', 'Remove from To reach out');
       else {
-        var advLbl = { A: 'Answered ✓', B: 'Pitched ✓', C: 'Closed ✓' }, advTitle = { A: 'They answered: move to B · Engaged', B: 'Move to C · Pitched', C: 'Move to D · Closed' };
+        var advLbl = { A: 'Replied ✓', B: 'Pitched ✓', C: 'Closed ✓' }, advTitle = { A: 'They replied: move to Replied', B: 'Move to Pitched', C: 'Move to Closed' };
         var L = x.stage === 'A' ? x.log : x.stage === 'B' ? x.logB : x.logC;
         if (x.status === 'active') {
           html = b('primary', 'done', 'Followed up', 'Log a follow-up now') + b('ghost', 'adv', advLbl[x.stage], advTitle[x.stage]) + b('ghost', 'ni', 'Not interested', 'Mark as not interested');
         } else {
           html = (x.ni || x.status === 'stopped' ? b('ghost', 'react', 'Reopen', 'Put it back into Follow-ups') : '') + (x.stage !== 'D' && !x.ni ? b('ghost', 'adv', advLbl[x.stage], advTitle[x.stage]) : '');
         }
-        html += '<span class="muted lkstate">' + TSA.STAGE_NAME[x.stage] + (x.ni ? ' · not interested' : x.status === 'active' ? ' · ' + (TSA.followPhase(x).kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups' : '<span class="fuphase ' + TSA.followPhase(x).kind + '">' + TSA.followPhase(x).tag + '</span>') + ' · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : ' · reminders finished') + '</span>';
+        html += '<span class="muted lkstate">' + TSA.STAGE_LABEL[x.stage] + (x.ni ? ' · not interested' : x.status === 'active' ? ' · ' + (TSA.followPhase(x).kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups' : '<span class="fuphase ' + TSA.followPhase(x).kind + '">' + TSA.followPhase(x).tag + '</span>') + ' · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : ' · reminders finished') + '</span>';
       }
       $('lkActions').innerHTML = html;
     }
