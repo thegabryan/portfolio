@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <title>Comment Compare</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101114;--panel:#181a1f;--panel2:#202228;--line:#303239;--text:#f4f4f5;--muted:#a0a1a8;--accent:#a78bfa;--accent2:#8b5cf6;--input:#111216;--shadow:0 12px 32px #0003}
+    [data-theme="light"]{color-scheme:light;--bg:#f4f4f6;--panel:#fff;--panel2:#f0f0f3;--line:#dedee4;--text:#202127;--muted:#6d6e76;--accent:#6941c6;--accent2:#7c3aed;--input:#fafafd;--shadow:0 12px 32px #2021270c}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;transition:background .2s,color .2s}button,input,textarea{font:inherit}button{cursor:pointer;color:inherit}.shell{max-width:1180px;margin:auto;padding:28px 26px 56px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:32px}.brand{display:flex;align-items:center;gap:12px}.brand-mark{width:38px;height:38px;border-radius:11px;background:var(--accent2);display:grid;place-items:center;color:#fff;font-size:19px;font-weight:800}.brand h1{margin:0;font-size:17px;letter-spacing:-.03em}.brand small{display:block;color:var(--muted);font-size:12px}.toolbar{display:flex;gap:9px;align-items:center}.btn{border:1px solid var(--line);border-radius:8px;padding:9px 13px;background:var(--panel);font-weight:600;transition:.15s}.btn:hover{border-color:var(--accent);transform:translateY(-1px)}.btn.primary{background:var(--accent2);border-color:var(--accent2);color:white}.btn.subtle{background:transparent}.icon-btn{width:38px;height:38px;padding:0;display:grid;place-items:center;font-size:17px}.intro{margin-bottom:24px}.intro h2{margin:0 0 5px;font-size:25px;letter-spacing:-.04em}.intro p{margin:0;color:var(--muted)}.video-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px}.video-line input{max-width:640px;flex:1;min-width:220px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--input);color:var(--text)}.video-line .hint{font-size:12px;color:var(--muted)}.import-panel{display:none;margin:20px 0;padding:17px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.import-panel.open{display:block}.import-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.import-box label{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:8px}.import-box label span{font-weight:400;color:var(--muted);font-size:12px}.import-box textarea{width:100%;height:160px;resize:vertical;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--text);line-height:1.45}.import-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px}.status{color:var(--muted);font-size:12px;margin-right:auto}.board{border:1px solid var(--line);background:var(--panel);border-radius:13px;overflow:hidden;box-shadow:var(--shadow)}.board-head{display:grid;grid-template-columns:1fr 60px 1fr;border-bottom:1px solid var(--line);background:var(--panel2)}.side-head{padding:14px 18px;display:flex;align-items:center;gap:10px;font-weight:700}.side-head:first-child{justify-content:flex-end;text-align:right}.side-head:last-child{justify-content:flex-start}.dot{width:9px;height:9px;border-radius:50%;background:#48c78e}.side-head:last-child .dot{background:var(--accent)}.middle-head{display:grid;place-items:center;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em}.item{display:grid;grid-template-columns:minmax(0,1fr) 60px minmax(0,1fr);border-bottom:1px solid var(--line);min-height:132px}.item:last-child{border-bottom:0}.comment-side{padding:17px 18px;display:flex;align-items:center;min-width:0}.comment-side.mine{justify-content:flex-end;text-align:right}.comment-side.ai{justify-content:flex-start;text-align:left}.comment-card{position:relative;width:min(100%,410px);border:1px solid var(--line);border-radius:10px;background:var(--input);padding:13px 14px;box-shadow:0 3px 12px #0000000a}.comment-side.mine .comment-card{border-right:3px solid #48c78e}.comment-side.ai .comment-card{border-left:3px solid var(--accent)}.comment-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:7px;color:var(--muted);font-size:11px}.comment-side.mine .comment-meta{flex-direction:row-reverse}.time{font-variant-numeric:tabular-nums;font-weight:700;color:var(--text)}.comment-text{width:100%;min-height:40px;resize:vertical;border:0;outline:0;background:transparent;color:var(--text);padding:0;text-align:left;line-height:1.55}.swap-cell{display:flex;align-items:center;justify-content:center}.swap{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--muted);font-size:16px;transition:.15s}.swap:hover{color:var(--accent);border-color:var(--accent);transform:rotate(180deg)}.select-row{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;white-space:nowrap}.select-row input{accent-color:var(--accent2)}.empty{padding:38px;text-align:center;color:var(--muted)}.bottom-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 2px;color:var(--muted);font-size:12px}.export-actions{display:flex;align-items:center;gap:9px}.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);padding:10px 15px;border-radius:9px;background:var(--text);color:var(--bg);opacity:0;pointer-events:none;transition:.2s;box-shadow:var(--shadow)}.toast.show{opacity:1;transform:translate(-50%,0)}
+    @media(max-width:720px){.shell{padding:20px 12px 36px}.topbar{margin-bottom:23px}.intro h2{font-size:22px}.import-grid{grid-template-columns:1fr}.board-head,.item{grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr)}.side-head{padding:12px 8px;font-size:12px}.comment-side{padding:10px 7px;align-items:stretch}.comment-card{padding:10px 9px}.comment-meta{font-size:10px;flex-wrap:wrap}.item{min-height:150px}.comment-text{font-size:12px}.swap{width:29px;height:29px}.bottom-bar{align-items:flex-start;flex-direction:column}.toolbar .label{display:none}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><div class="brand-mark">↔</div><div><h1>Comment Compare</h1><small>Review both versions. Keep the best wording.</small></div></div>
+      <div class="toolbar"><button class="btn" id="importToggle">＋ <span class="label">Paste comments</span></button><button class="btn icon-btn" id="themeToggle" aria-label="Toggle theme" title="Toggle light and dark theme">☼</button></div>
+    </header>
+    <section class="intro">
+      <h2>Compare comments side by side</h2>
+      <p>Edit either version, swap a pair, and export only the comments you select.</p>
+      <div class="video-line"><input id="videoTitle" aria-label="Video title" value="3 Nice Guy Behaviors That Repel Women (5 Date Breakdowns, Ben From Dating Around)"><span class="hint">Changes save in this browser.</span></div>
+    </section>
+    <section class="import-panel" id="importPanel" aria-label="Paste comments">
+      <div class="import-grid">
+        <div class="import-box"><label for="mineInput">Mine <span>JSON, timestamp comments, or SRT</span></label><textarea id="mineInput" placeholder='Paste your comments here, for example:&#10;[0:00] My comment&#10;[0:06] Another comment'></textarea></div>
+        <div class="import-box"><label for="aiInput">AI <span>JSON, timestamp comments, or SRT</span></label><textarea id="aiInput" placeholder='Paste AI comments here, for example:&#10;0:00 — AI comment&#10;0:06 — Another AI comment'></textarea></div>
+      </div>
+      <div class="import-actions"><span class="status" id="importStatus">Paste one or both versions. Comments are matched by timestamp.</span><button class="btn" id="cancelImport">Cancel</button><button class="btn primary" id="loadComments">Load comments</button></div>
+    </section>
+    <section class="board" aria-label="Comment comparison">
+      <div class="board-head"><div class="side-head"><span>Mine</span><span class="dot"></span></div><div class="middle-head">Swap</div><div class="side-head"><span class="dot"></span><span>AI</span></div></div>
+      <div id="commentList"></div>
+    </section>
+    <footer class="bottom-bar"><span id="countLabel">0 comments</span><div class="export-actions"><button class="btn subtle" id="selectAll">Select all</button><button class="btn primary" id="exportSelected">Export selected ↓</button></div></footer>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+<script>
+(() => {
+  const sampleMine = [
+    [0, 'bad animation. have to spend too much time reading everything to understand it. like way more than the time the animation is on the screen.\nAlso in the intro there shouldn’t be something as complex to understand as this. The intro should have a low barrier to enter, not something complex to scare people off.'],
+    [6, 'The text “Giovani - Social Skills Coach” doesn’t have enough contrast.'],
+    [14, 'In here, for “Nice Guy vs Good Guy,” you could use a scene from a movie of a guy being a loser and a guy being cool, instead of this boring low-quality animation.'],
+    [18, 'A J-cut here would be cool. Instead of fading the text, just let the song start while the disclaimer is on screen and then cut to the scene.'],
+    [136, 'In “only the finest,” when you say it, could there be something funny like 🫦😏'],
+    [177, '“Stable, steady, grounded” could show different shots of Ryan, not the texts. Would prove your point visually.'],
+    [214, 'This is too long, I think. Funny, but long.'],
+    [267, 'Maybe show some clip from one of the movies you talked about earlier.'],
+    [287, 'This disclaimer is cool—not judging and making fun of people, but helping them. Here is the disclaimer: DISCLAIMER: This content is not intended to criticize, embarrass, or portray anyone in a negative light. The purpose is purely educational: to highlight certain behaviors, share lessons from past experiences, and help others avoid making the same mistakes.'],
+    [297, 'This would be more of a joke, but it would be funny to rotoscope you and add you behind the bar, like you are in the scene. This would also need a different setup: not looking at the computer, but acting like you are in the scene, talking about them, pointing and looking to where they would be. The engagement in moments like this is very good. I think it is a good ROI.'],
+    [405, 'A graph here would be cool.'],
+    [445, 'lol']
+  ];
+  const sampleAI = [
+    [0, 'For the opening graphic, there’s a lot of text to read in just a few seconds. Simplifying the visual or giving it a bit more breathing room would lower the barrier to entry right at the hook so viewers ease straight into the video.'],
+    [6, 'Increasing the contrast on the “Giovani - Social Skills Coach” lower third would help your title pop more clearly against the background.'],
+    [14, 'For the “Nice Guy vs. Good Guy” comparison, cutting to a quick movie clip showing a guy acting awkward versus a guy being effortlessly cool could land the contrast even stronger than the graphic.'],
+    [18, 'A J-cut here would feel super smooth. Letting the music fade in while the disclaimer is still on screen, then cutting right into the scene, would build great momentum.'],
+    [136, 'Right when you say “only the finest,” popping in a quick playful reaction cut or subtle emoji overlay (like 🫦😏) could add a fun comedic beat.'],
+    [177, 'When you talk about him being “stable, steady, grounded,” showing a quick montage of Ryan’s body language instead of the text messages would prove your point visually right on screen.'],
+    [214, 'This bit is funny, though trimming a few seconds off the tail end would keep the pacing snappy.'],
+    [267, 'Dropping in a quick clip from one of the movies you mentioned earlier would be a nice callback here.'],
+    [287, 'Really appreciate that you include this disclaimer—framing the breakdown around helping guys grow rather than judging anyone sets a great tone.'],
+    [297, 'Funny idea for a future setup: rotoscoping you behind the bar so it looks like you’re actually inside the scene reacting and pointing to them in real time. Moments with that kind of visual gag tend to drive great audience engagement.'],
+    [405, 'A simple visual graph here would make this point super easy to grasp at a glance.'],
+    [445, 'Great comedic moment—made me laugh.']
+  ];
+  const makeRows = () => {
+    const mine = new Map(sampleMine.map(([t,text]) => [t,text]));
+    const ai = new Map(sampleAI.map(([t,text]) => [t,text]));
+    return [...new Set([...mine.keys(),...ai.keys()])].sort((a,b)=>a-b).map(t=>({t,mine:mine.get(t)||'',ai:ai.get(t)||'',selected:true}));
+  };
+  let rows = makeRows();
+  const list = document.querySelector('#commentList');
+  const themeToggle = document.querySelector('#themeToggle');
+  const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const timeLabel = seconds => `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+  const save = () => { try { localStorage.setItem('commentCompare.v1', JSON.stringify({rows,title:document.querySelector('#videoTitle').value,theme:document.documentElement.dataset.theme})); } catch (_) {} };
+  function render(){
+    list.innerHTML = rows.length ? rows.map((row,i)=>`<article class="item" data-index="${i}">
+      <div class="comment-side mine"><div class="comment-card"><div class="comment-meta"><label class="select-row"><input type="checkbox" class="selection" ${row.selected?'checked':''} aria-label="Select ${timeLabel(row.t)}"> Export</label><span class="time">${timeLabel(row.t)}</span></div><textarea class="comment-text" data-side="mine" aria-label="Your comment at ${timeLabel(row.t)}">${escapeHtml(row.mine)}</textarea></div></div>
+      <div class="swap-cell"><button class="swap" title="Swap these comments" aria-label="Swap comments at ${timeLabel(row.t)}">⇄</button></div>
+      <div class="comment-side ai"><div class="comment-card"><div class="comment-meta"><span class="time">${timeLabel(row.t)}</span><label class="select-row">Export <input type="checkbox" class="selection" ${row.selected?'checked':''} aria-label="Select ${timeLabel(row.t)}"></label></div><textarea class="comment-text" data-side="ai" aria-label="AI comment at ${timeLabel(row.t)}">${escapeHtml(row.ai)}</textarea></div></div>
+    </article>`).join('') : '<div class="empty">No comments yet. Paste your versions to get started.</div>';
+    document.querySelector('#countLabel').textContent = `${rows.length} comment${rows.length===1?'':'s'} · ${rows.filter(r=>r.selected).length} selected`;
+    list.querySelectorAll('.comment-text').forEach(el=>el.addEventListener('input',()=>{const row=rows[Number(el.closest('.item').dataset.index)];row[el.dataset.side]=el.value;save()}));
+    list.querySelectorAll('.swap').forEach(el=>el.addEventListener('click',()=>{const row=rows[Number(el.closest('.item').dataset.index)];[row.mine,row.ai]=[row.ai,row.mine];render();save()}));
+    list.querySelectorAll('.selection').forEach(el=>el.addEventListener('change',()=>{rows[Number(el.closest('.item').dataset.index)].selected=el.checked;list.querySelectorAll(`[data-index="${el.closest('.item').dataset.index}"] .selection`).forEach(box=>box.checked=el.checked);document.querySelector('#countLabel').textContent=`${rows.length} comment${rows.length===1?'':'s'} · ${rows.filter(r=>r.selected).length} selected`;save()}));
+  }
+  function parseTime(value){let s=String(value).trim().replace(/,\d+$/, '').replace(/\.\d+$/, '');let bits=s.split(':').map(Number);if(bits.some(Number.isNaN))return null;if(bits.length===3)return bits[0]*3600+bits[1]*60+bits[2];if(bits.length===2)return bits[0]*60+bits[1];if(bits.length===1)return bits[0];return null}
+  function parseComments(text){
+    const raw=text.trim();if(!raw)return [];
+    try{const parsed=JSON.parse(raw);let comments=parsed?.videos?Object.values(parsed.videos)[0]?.comments:parsed?.comments||parsed;if(Array.isArray(comments)){return comments.map(c=>({t:Number(c.t??c.time??0),text:String(c.text??c.comment??'')})).filter(c=>Number.isFinite(c.t))}}catch(_){ }
+    const lines=raw.replace(/\r/g,'').split('\n');const out=[];let current=null;
+    const flush=()=>{if(current){const text=current.text.join('\n').trim();if(text)out.push({t:current.t,text});current=null}};
+    for(const line of lines){const match=line.match(/^\s*(?:\[)?(\d{1,2}:\d{2}(?::\d{2})?(?:[,.]\d+)?)\]?(?:\s*[-—:]\s*|\s+)(.*)$/);const srt=line.match(/^\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*/);
+      if(srt){flush();current={t:parseTime(srt[1]),text:[]};continue}
+      if(match){flush();current={t:parseTime(match[1]),text:[match[2]]};continue}
+      if(/^\s*\d+\s*$/.test(line))continue;
+      if(current)current.text.push(line);
+    }flush();
+    return out.filter(c=>Number.isFinite(c.t));
+  }
+  function loadComments(){
+    const mine=parseComments(document.querySelector('#mineInput').value), ai=parseComments(document.querySelector('#aiInput').value);
+    if(!mine.length&&!ai.length){document.querySelector('#importStatus').textContent='No timestamped comments found. Check the format and try again.';return}
+    const merged=new Map();for(const c of mine)merged.set(c.t,{t:c.t,mine:c.text,ai:'',selected:true});for(const c of ai){const row=merged.get(c.t)||{t:c.t,mine:'',ai:'',selected:true};row.ai=c.text;merged.set(c.t,row)}
+    rows=[...merged.values()].sort((a,b)=>a.t-b.t);render();save();document.querySelector('#importPanel').classList.remove('open');notify(`Loaded ${rows.length} matched timestamp${rows.length===1?'':'s'}.`);
+  }
+  function notify(message){const toast=document.querySelector('#toast');toast.textContent=message;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2200)}
+  document.querySelector('#importToggle').onclick=()=>document.querySelector('#importPanel').classList.toggle('open');
+  document.querySelector('#cancelImport').onclick=()=>document.querySelector('#importPanel').classList.remove('open');
+  document.querySelector('#loadComments').onclick=loadComments;
+  document.querySelector('#videoTitle').addEventListener('input',save);
+  document.querySelector('#selectAll').onclick=()=>{const all=rows.every(r=>r.selected);rows.forEach(r=>r.selected=!all);render();save()};
+  document.querySelector('#exportSelected').onclick=()=>{const selected=rows.filter(r=>r.selected);if(!selected.length){notify('Select at least one comment to export.');return}const data={title:document.querySelector('#videoTitle').value,comments:selected.map(r=>({time:timeLabel(r.t),seconds:r.t,mine:r.mine,ai:r.ai}))};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='comment-comparison.json';a.click();URL.revokeObjectURL(a.href);notify(`Exported ${selected.length} comment${selected.length===1?'':'s'}.`)};
+  themeToggle.onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';save()};
+  try{const saved=JSON.parse(localStorage.getItem('commentCompare.v1'));if(saved){if(Array.isArray(saved.rows))rows=saved.rows;if(saved.title)document.querySelector('#videoTitle').value=saved.title;if(saved.theme)document.documentElement.dataset.theme=saved.theme}}catch(_){}
+  render();
+})();
+</script>
+</body>
+</html>
