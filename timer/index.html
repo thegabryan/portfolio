@@ -457,13 +457,13 @@
     var srcs = TSA.pipeSources(), cur = (x.source || '').trim();
     if (cur && srcs.indexOf(cur) < 0) srcs.push(cur);
     var srcSel = '<label>Source<select id="edSource"><option value="">(none)</option>' + srcs.map(function (n) { return '<option value="' + esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>';
-    var nsel = function (id, max, v, lab) { var o = ''; for (var n = 0; n <= max; n++) o += '<option value="' + n + '"' + (n === v ? ' selected' : '') + '>' + n + ' / ' + max + '</option>'; return '<label>' + lab + '<select id="' + id + '">' + o + '</select></label>'; };
+    var nsel = function (id, max, v, lab, plain) { var o = ''; for (var n = 0; n <= max; n++) o += '<option value="' + n + '"' + (n === v ? ' selected' : '') + '>' + (plain ? n : n + ' / ' + max) + '</option>'; return '<label>' + lab + '<select id="' + id + '">' + o + '</select></label>'; };
     var dv = function (ms) { return ms ? dkey(ms) : ''; };
     var right = f
       ? '<label>Stage<select id="edStage">' + ['A', 'B', 'C', 'D'].map(function (k) { return '<option value="' + k + '"' + (k === x.stage ? ' selected' : '') + '>' + k + ' · ' + TSA.STAGE_NAME[k] + '</option>'; }).join('') + '</select></label>' +
         '<div class="edgrid"><label>Initiated (A)<input id="edDate" type="date" value="' + dkey(x.started) + '"></label><label>Engaged (B)<input id="edAtB" type="date" value="' + dv(x.at.B) + '"></label>' +
         '<label>Pitched (C)<input id="edAtC" type="date" value="' + dv(x.at.C) + '"></label><label>Closed (D)<input id="edAtD" type="date" value="' + dv(x.at.D) + '"></label></div>' +
-        '<div class="edgrid3">' + nsel('edNA', TSA.STAGE_MAX.A, Math.min(x.log.length, TSA.STAGE_MAX.A), 'Follow-ups A') + nsel('edNB', TSA.STAGE_MAX.B, Math.min(x.logB.length, TSA.STAGE_MAX.B), 'Follow-ups B') + nsel('edNC', TSA.STAGE_MAX.C, Math.min(x.logC.length, TSA.STAGE_MAX.C), 'Follow-ups C') + '</div>' +
+        '<div class="edgrid3">' + nsel('edNA', x.ext === false ? TSA.STAGE_MAX.A : 12, Math.min(x.log.length, x.ext === false ? TSA.STAGE_MAX.A : 12), 'Follow-ups A' + (x.ext === false ? '' : ' (4 = closing msg, 5+ = revisits)'), x.ext !== false) + nsel('edNB', TSA.STAGE_MAX.B, Math.min(x.logB.length, TSA.STAGE_MAX.B), 'Follow-ups B') + nsel('edNC', TSA.STAGE_MAX.C, Math.min(x.logC.length, TSA.STAGE_MAX.C), 'Follow-ups C') + '</div>' +
         '<label class="chk"><input id="edNi" type="checkbox"' + (x.ni ? ' checked' : '') + '> Not interested</label>' +
         '<label class="chk"><input id="edStop" type="checkbox"' + (x.status === 'stopped' && !x.ni ? ' checked' : '') + '> Stop follow-up reminders</label>' +
         (x.ms && S.outreach.clicks.indexOf(x.ms) >= 0 ? '<label class="chk"><input id="edScore" type="checkbox"> When deleting, also remove its +1 from the outreach score</label>' : '')
@@ -515,7 +515,8 @@
     if (f.status === 'active') {
       var isDue = f.due <= now;
       btns = '<button type="button" class="primary" data-fu-done="' + f.id + '">Followed up</button><button type="button" class="ghost" data-fu-adv="' + f.id + '" title="Move to the next stage (starts its own follow-ups)">' + advLbl[f.stage] + '</button><button type="button" class="ghost" data-fu-ni="' + f.id + '" title="Mark as not interested">Not interested</button><button type="button" class="ghost" data-fu-stop="' + f.id + '">Stop</button>';
-      return row(f, 'follow', stageOf(f) + ' · ' + L.length + ' / ' + TSA.STAGE_MAX[f.stage] + ' follow-ups · ' + (isDue ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(f.due)) + ' · outreach ' + dayLbl(f.started) + srcMail(f), btns);
+      var ph = TSA.followPhase(f);
+      return row(f, 'follow', stageOf(f) + ' · ' + (ph.kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[f.stage] + ' follow-ups' : '<span class="fuphase ' + ph.kind + '">' + ph.tag + '</span>') + ' · ' + (isDue ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(f.due)) + ' · outreach ' + dayLbl(f.started) + srcMail(f) + (ph.kind === 'normal' ? '' : '<span class="fuhow ' + ph.kind + '">' + ph.tip + '</span>'), btns);
     }
     var lab = f.ni ? 'not interested' : f.stage === 'D' ? 'closed ✓' : f.status === 'stopped' ? 'stopped' : 'all follow-ups done';
     btns = (f.ni || f.status === 'stopped' ? '<button type="button" class="ghost" data-fu-react="' + f.id + '" title="Put it back into Follow-ups">Reopen</button>' : '') +
@@ -716,7 +717,7 @@
         } else {
           html = (x.ni || x.status === 'stopped' ? b('ghost', 'react', 'Reopen', 'Put it back into Follow-ups') : '') + (x.stage !== 'D' && !x.ni ? b('ghost', 'adv', advLbl[x.stage], advTitle[x.stage]) : '');
         }
-        html += '<span class="muted lkstate">' + TSA.STAGE_NAME[x.stage] + (x.ni ? ' · not interested' : x.status === 'active' ? ' · ' + L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : ' · reminders finished') + '</span>';
+        html += '<span class="muted lkstate">' + TSA.STAGE_NAME[x.stage] + (x.ni ? ' · not interested' : x.status === 'active' ? ' · ' + (TSA.followPhase(x).kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups' : '<span class="fuphase ' + TSA.followPhase(x).kind + '">' + TSA.followPhase(x).tag + '</span>') + ' · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : ' · reminders finished') + '</span>';
       }
       $('lkActions').innerHTML = html;
     }

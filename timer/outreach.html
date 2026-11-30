@@ -116,9 +116,9 @@
     var due = P.leads.filter(function (l) { return l.due; }).sort(function (a, b) { return a.nextDue - b.nextDue; });
     $('dueSub').textContent = due.length ? due.length + ' lead' + (due.length === 1 ? '' : 's') + ' to follow up' : '';
     $('due').innerHTML = due.length ? due.map(function (l) {
-      var L = l.stage === 'A' ? l.logA : l.stage === 'B' ? l.logB : l.logC, late = Math.floor((now - l.nextDue) / 864e5), lk = linkUrl(l.url);
-      return '<div class="lrow"><div class="lmain"><b>' + esc(l.name || l.url) + '</b> ' + stg(l.stage) + ' <span class="muted">· ' + esc(l.source || 'no source') + ' · follow-up ' + (L.length + 1) + ' of ' + TSA.STAGE_MAX[l.stage] + ' · ' +
-        (late > 0 ? '<b class="duenow">' + late + ' day' + (late === 1 ? '' : 's') + ' late</b>' : '<b class="duenow">due today</b>') + '</span>' + (l.note ? '<div class="lnote">' + esc(l.note) + '</div>' : '') + '</div>' +
+      var L = l.stage === 'A' ? l.logA : l.stage === 'B' ? l.logB : l.logC, late = Math.floor((now - l.nextDue) / 864e5), lk = linkUrl(l.url), ph = TSA.followPhase({ stage: l.stage, ext: l.ext, log: l.logA, logB: l.logB, logC: l.logC });
+      return '<div class="lrow"><div class="lmain"><b>' + esc(l.name || l.url) + '</b> ' + stg(l.stage) + ' <span class="muted">· ' + esc(l.source || 'no source') + ' · ' + (ph.kind === 'normal' ? 'follow-up ' + (L.length + 1) + ' of ' + TSA.STAGE_MAX[l.stage] : '<span class="fuphase ' + ph.kind + '">' + ph.tag + '</span>') + ' · ' +
+        (late > 0 ? '<b class="duenow">' + late + ' day' + (late === 1 ? '' : 's') + ' late</b>' : '<b class="duenow">due today</b>') + '</span>' + (ph.kind === 'normal' ? '' : '<div class="fuhow ' + ph.kind + '">' + ph.tip + '</div>') + (l.note ? '<div class="lnote">' + esc(l.note) + '</div>' : '') + '</div>' +
         '<div class="lbtns"><button type="button" class="primary" data-done="' + l.id + '">Followed up</button><button type="button" class="ghost" data-adv="' + l.id + '">' + { A: 'Engaged ✓', B: 'Pitched ✓', C: 'Closed ✓' }[l.stage] + '</button>' +
         '<button type="button" class="ghost" data-ni="' + l.id + '">Not interested</button>' + (lk ? '<a class="ghost chatlink" href="' + esc(lk) + '" target="_blank" rel="noopener">Open ↗</a>' : '') +
         '<a class="ghost chatlink" href="index.html?links=' + encodeURIComponent(l.url || l.name) + '">📁 Links</a></div></div>';

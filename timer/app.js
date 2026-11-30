@@ -592,14 +592,27 @@
   /* next follow-up date: 1 day after the stage started (or after the last follow-up: 2 days), from midnight */
   function pipeDue(f) {
     var st = f.stage, L = stageLog(f, st), base = L.length ? L[L.length - 1] : stageStart(f, st) || f.started;
-    var p = dayKey(base).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + (L.length ? 2 : 1));
+    var gap = L.length ? 2 : 1;
+    if (st === 'A' && f.ext !== false && L.length >= 4) gap = REVISIT_DAYS;   // revisits: 60 days after the last one (fine until day 90)
+    var p = dayKey(base).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + gap);
     return d.getTime();
+  }
+  /* Stage A: follow-ups 1-3 as always, #4 is the short closing message, then a revisit every 60-90 days (only with something new) until stopped. */
+  var REVISIT_DAYS = 60, REVISIT_MAX = 90;
+  var CLOSE_TEXT = 'I\'ll stop here. If editing becomes a bottleneck, reply anytime.';
+  function followPhase(f) {
+    var L = stageLog(f, f.stage), n = L.length;
+    if (f.stage === 'A' && f.ext !== false) {
+      if (n === 3) return { kind: 'close', tag: 'Follow-up 4 · Closing message', tip: 'Last one. Send a short closing message: "' + CLOSE_TEXT + '" Then wait ' + REVISIT_DAYS + '-' + REVISIT_MAX + ' days.' };
+      if (n >= 4) return { kind: 'revisit', tag: 'Revisit #' + (n - 3) + ' · ' + REVISIT_DAYS + '-' + REVISIT_MAX + ' days', tip: 'Only write if they have something new (like a new video of theirs) and mention it. Nothing new? Skip it and wait.' };
+    }
+    return { kind: 'normal', tag: 'Follow-up ' + (n + 1) + ' of ' + STAGE_MAX[f.stage] };
   }
   /* keeps status / due / counters consistent with the stage and follow-up logs */
   function pipeFix(f) {
     f.count = f.log.length;
     if (f.stage === 'D') { if (f.status === 'active') f.status = 'done'; return; }
-    var max = STAGE_MAX[f.stage], n = stageLog(f, f.stage).length;
+    var max = f.stage === 'A' && f.ext !== false ? Infinity : STAGE_MAX[f.stage], n = stageLog(f, f.stage).length;
     if (f.status === 'active' && n >= max) f.status = 'done';
     else if (f.status === 'done' && n < max && !f.closedAuto) f.status = 'active';
     if (f.status === 'active') f.due = pipeDue(f);
@@ -617,6 +630,7 @@
     if (f.source === undefined) f.source = guessSource(f.url);
     if (f.email === undefined) f.email = '';
     f.ni = !!f.ni;
+    if (f.ext === undefined && f.stage === 'A' && f.status === 'done' && f.log.length >= 3) f.ext = false;   // finished before the closing message / revisits existed: stays finished
     pipeFix(f);
   }
   function pipeFind(id) { return S.outreach.follow.filter(function (x) { return x.id === id; })[0] || null; }
@@ -663,7 +677,7 @@
       if (clo) { r.closed++; if (f.at.D) bump(f.at.D, 'closed'); if (f.at.C) gaps.CD.push((f.at.D - f.at.C) / 864e5); }
       if (f.ni) r.ni++;
       var h = new Date(f.started); hour[h.getHours()].n++; dow[h.getDay()].n++; if (eng) { hour[h.getHours()].e++; dow[h.getDay()].e++; }
-      leads.push({ id: f.id, kind: 'follow', stage: st, name: f.name, url: f.url, email: f.email || '', source: src, note: f.note || '', started: f.started, at: f.at, logA: f.log.slice(), logB: f.logB.slice(), logC: f.logC.slice(), ni: f.ni, status: f.status, due: f.status === 'active' && f.due <= now, nextDue: f.status === 'active' ? f.due : 0 });
+      leads.push({ id: f.id, kind: 'follow', stage: st, name: f.name, url: f.url, email: f.email || '', source: src, note: f.note || '', started: f.started, at: f.at, logA: f.log.slice(), logB: f.logB.slice(), logC: f.logC.slice(), ext: f.ext, ni: f.ni, status: f.status, due: f.status === 'active' && f.due <= now, nextDue: f.status === 'active' ? f.due : 0 });
     });
     var list = srcs.map(function (n) { return mk(n); });
     var pct = function (a, b) { return b ? a / b : null; };
@@ -884,7 +898,7 @@
     x.stage = STAGE_ORDER[idx];
     [['A', 'nA', 'log'], ['B', 'nB', 'logB'], ['C', 'nC', 'logC']].forEach(function (t) {
       if (f[t[1]] === undefined) return;
-      var n = Math.max(0, Math.min(STAGE_MAX[t[0]], Math.round(+f[t[1]]) || 0)), L = x[t[2]], base = stageStart(x, t[0]) || x.started;
+      var n = Math.max(0, Math.min(t[0] === 'A' && x.ext !== false ? 20 : STAGE_MAX[t[0]], Math.round(+f[t[1]]) || 0)), L = x[t[2]], base = stageStart(x, t[0]) || x.started;
       while (L.length > n) L.pop(); while (L.length < n) L.push(base);
     });
     x.ni = !!f.ni;
@@ -1774,6 +1788,7 @@
     boot: boot, get: function () { return S; }, reload: reload, save: save,
     storageOK: function () { return !memoryOnly; },
     switchTo: switchTo, newBlock: newBlock, setRange: setRange, rangeExport: rangeExport, download: download, setNote: setNote, setNoteAt: setNoteAt, noteTarget: noteTarget, allNotes: allNotes, heartbeat: heartbeat, tick: tick,
+    followPhase: followPhase,
     outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
