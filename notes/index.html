@@ -81,6 +81,7 @@ button, select { font: inherit; color: inherit; cursor: pointer; }
 }
 .toolbar input[type="search"]:focus { border-color: var(--accent); }
 .toolbar select.btn { padding: 8px 10px; }
+.pinfrom { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); margin-right: 6px; }
 .done-line { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: .02em; color: #fff; background: #1f9d55; border-radius: 10px; padding: 14px 16px; margin: 28px 0 18px; box-shadow: 0 2px 10px rgba(31, 157, 85, .35); }
 @keyframes gflash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30%, 70% { box-shadow: 0 0 0 4px var(--accent); background: var(--tag-bg); } }
 .gblink { animation: gblink .6s ease 3; }
@@ -2951,6 +2952,11 @@ function collectNotes(q, src) {
   });
 }
 
+// Pinned notes are reminders: they show whichever group is selected (the group filter does not hide them)
+function collectPinnedAny(q, src) {
+  const g = activeGroup; activeGroup = null;
+  try { return collectNotes(q, src).filter(n => n.pinned); } finally { activeGroup = g; }
+}
 function sortList(list, mode) {
   const out = list.slice();
   if (mode === 'oldest') return out.sort((a, b) => a.created - b.created);
@@ -3549,6 +3555,7 @@ function makeCard(n, opts) {
     const grip = el('span', 'grip', '⠿'); grip.draggable = true; grip.title = 'Drag onto a group in the bar to move this note';
     grip.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'note:' + n.id); e.dataTransfer.effectAllowed = 'move'; });
     meta.appendChild(grip);
+    if (n.pinned && activeGroup && n.group !== activeGroup) meta.appendChild(el('span', 'pinfrom', '📌 ' + (n.group ? 'from group: ' + n.group : 'no group')));   // pinned notes show in every group: say where it really is
   }
   meta.appendChild(el('span', 'mtext', metaText(n)));
   if (n.group && view !== 'trash') {
@@ -3663,7 +3670,8 @@ function renderNotesView() {
     box.appendChild(hint);
   }
 
-  if (!list.length) {
+  const pinnedAll = isTrash ? [] : collectPinnedAny(q, src);
+  if (!list.length && !pinnedAll.length) {
     const e = el('div', 'empty');
     if (filtering) e.textContent = 'No notes match your search.';
     else if (isTrash) e.textContent = 'Trash is empty.';
@@ -3679,7 +3687,7 @@ function renderNotesView() {
   }
 
   const arrange = arr => (sortMode === 'manual' ? arr : sortList(arr, sortMode));
-  const pinned = arrange(list.filter(n => n.pinned));
+  const pinned = arrange(pinnedAll);
   const rest = arrange(list.filter(n => !n.pinned));
   const canMove = !filtering && sortMode === 'manual';
 
@@ -3811,7 +3819,8 @@ function renderAllView() {
   const total = notes.length + (bridgeConnected ? countHighlights() : 0);
   $('status').textContent = filtering ? `Showing ${noteList.length + hlList.length} of ${total}` : '';
 
-  const pinned = sortMode === 'manual' ? noteList.filter(n => n.pinned) : sortList(noteList.filter(n => n.pinned), sortMode);
+  const pinnedAny = collectPinnedAny(q, notes);
+  const pinned = sortMode === 'manual' ? pinnedAny : sortList(pinnedAny, sortMode);
   const mixed = [];
   noteList.forEach(n => { if (!n.pinned) mixed.push({ kind: 'note', n, created: n.created, updated: n.updated || 0 }); });
   hlList.forEach(h => mixed.push(h));
@@ -3876,7 +3885,9 @@ const localIso = ms => {
 };
 
 function buildExport() {
-  const data = { app: 'url-notes-maker', version: 2, exportedAt: new Date().toISOString(), notes, trash, groups, pinnedTags };
+  // every note also says what type its group is (to-do or normal); the groups list carries the type too
+  const typed = list => list.map(n => ({ ...n, groupType: n.group ? (isTodoGroup(n.group) ? 'todo' : 'normal') : '' }));
+  const data = { app: 'url-notes-maker', version: 2, exportedAt: new Date().toISOString(), notes: typed(notes), trash: typed(trash), groups, pinnedTags };
   // Same shape as the userscript's own export, so its Import can read this file too.
   if (bridgeConnected) data.pages = highlights;
   return data;
@@ -3936,9 +3947,9 @@ function exportTxt() {
 }
 function exportCsv() {
   const q = s => '"' + String(s).replace(/"/g, '""') + '"';
-  const rows = [['created', 'pinned', 'group', 'tags', 'text'].map(q).join(',')];
+  const rows = [['created', 'pinned', 'group', 'group type', 'done', 'tags', 'text'].map(q).join(',')];
   notes.forEach(n => rows.push([
-    localIso(n.created), n.pinned ? 'yes' : 'no', n.group || '', tagsOf(n.text).join(' '), n.text
+    localIso(n.created), n.pinned ? 'yes' : 'no', n.group || '', n.group ? (isTodoGroup(n.group) ? 'to-do' : 'normal') : '', n.done ? 'yes' : 'no', tagsOf(n.text).join(' '), n.text
   ].map(q).join(',')));
   download(`notes-${stamp()}.csv`, '﻿' + rows.join('\r\n'), 'text/csv');
 }
@@ -3970,6 +3981,8 @@ function importData(text) {
   incomingNotes.forEach(r => take(r, notes));
   incomingTrash.forEach(r => take(r, trash));
   if (data && Array.isArray(data.groups)) data.groups.forEach(g => { if (g && typeof g.name === 'string' && g.name && !groups.some(o => o.name === g.name)) groups.push({ name: g.name.slice(0, 40), pinned: !!g.pinned, ...(g.todo ? { todo: true } : {}) }); });
+  if (data && Array.isArray(data.groups)) data.groups.forEach(g => { if (g && g.todo) { const o = groups.find(x => x.name === g.name); if (o && !o.todo) o.todo = true; } });
+  [...incomingNotes, ...incomingTrash].forEach(r => { if (r && r.group && r.groupType === 'todo') { const gn = ensureGroup(r.group); const o = groups.find(x => x.name === gn); if (o && !o.todo) o.todo = true; } });
   if (data && Array.isArray(data.pinnedTags)) data.pinnedTags.forEach(t => { if (typeof t === 'string' && !pinnedTags.includes(t)) pinnedTags.push(t); });
   syncGroups(); saveGroups();
   persist();
@@ -4579,18 +4592,23 @@ load();
 // Add a note from the URL: ?q=... or ?text=...
 const params = new URLSearchParams(location.search);
 const incoming = params.get('q') ?? params.get('text');
-let addedFromUrl = false, arrived = null;
+let addedFromUrl = false, arrived = null, groupOnly = null;
 if (incoming !== null && incoming.trim() !== '') {
   addedFromUrl = addNote(incoming, params.get('group'));
   if (addedFromUrl) { arrived = notes[0]; arrived.text += '\n'; view = isYtNote(arrived) ? 'youtube' : 'notes'; activeTag = null; activeGroup = arrived.group || null; doneFilter = 'all'; saveView(); }   // show the note that was just added, inside its group
+}
+if (!addedFromUrl && params.get('group')) {   // empty note: nothing is added, but the group is still selected (filter + Add-note box)
+  const gn = ensureGroup(params.get('group'));
+  if (gn) { activeGroup = gn; if (view !== 'all' && view !== 'notes') view = 'notes'; activeTag = null; groupOnly = gn; saveView(); }
 }
 if (params.has('q') || params.has('text') || params.has('group')) {
   history.replaceState({}, '', location.pathname);   // so a refresh doesn't add it twice
 }
 persist();   // also migrates notes saved by the old version
 render();
-if (arrived && arrived.group) {   // the Add-note box starts in that group, and its group box blinks the first time you click the box
-  $('composerGroup').value = arrived.group;
+const startGroup = (arrived && arrived.group) || groupOnly;
+if (startGroup) {   // the Add-note box starts in that group, and its group box blinks the first time you click the box
+  $('composerGroup').value = startGroup;
   composer.addEventListener('focus', () => { const gsel = $('composerGroup'); gsel.classList.add('gblink'); setTimeout(() => gsel.classList.remove('gblink'), 2200); }, { once: true });
 }
 initBridge();
