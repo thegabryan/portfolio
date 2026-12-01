@@ -16,7 +16,7 @@
   <main class="shell">
     <header class="topbar">
       <div class="brand"><div class="brand-mark">↔</div><div><h1>Comment Compare</h1><small>Review both versions. Keep the best wording.</small></div></div>
-      <div class="toolbar"><button class="btn" id="importToggle">＋ <span class="label">Paste comments</span></button><button class="btn icon-btn" id="themeToggle" aria-label="Toggle theme" title="Toggle light and dark theme">☼</button></div>
+      <div class="toolbar"><button class="btn" id="clearAll" title="Remove all comments">🗑 <span class="label">Clear</span></button><button class="btn" id="importToggle">＋ <span class="label">Paste comments</span></button><button class="btn icon-btn" id="themeToggle" aria-label="Toggle theme" title="Toggle light and dark theme">☼</button></div>
     </header>
     <section class="intro">
       <h2>Compare comments side by side</h2>
@@ -113,6 +113,7 @@
     zone.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();notify(`Drop or paste text here to add it to ${sideName(zone.dataset.dropSide)}.`)}});
   });
   document.querySelector('#importToggle').onclick=()=>document.querySelector('#importPanel').classList.toggle('open');
+  document.querySelector('#clearAll').onclick=()=>{if(!rows.length){notify('Nothing to clear.');return}if(!confirm(`Clear all ${rows.length} comment${rows.length===1?'':'s'}? This cannot be undone.`))return;rows=[];document.querySelector('#mineInput').value='';document.querySelector('#aiInput').value='';render();save();notify('Comments cleared.')};
   document.querySelector('#cancelImport').onclick=()=>document.querySelector('#importPanel').classList.remove('open');
   document.querySelector('#loadComments').onclick=loadComments;
   document.querySelector('#videoTitle').addEventListener('input',save);
