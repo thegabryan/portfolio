@@ -1009,6 +1009,11 @@
     var seen = S.outreach.seen;
     if (seen.indexOf(m.id) >= 0) return true;
     var ts = +m.ts > 0 && +m.ts <= Date.now() + 60000 ? +m.ts : Date.now();
+    /* a name that is empty or just "YouTube" is useless: use the channel's @handle from the link instead */
+    if (!String(m.name || '').trim() || /^(\(\d+\)\s*)?youtube$/i.test(String(m.name).trim())) {
+      var hm = /youtube\.com\/(@[^\s\/?#]+)/i.exec(String(m.url || ''));
+      if (hm) { try { m.name = decodeURIComponent(hm[1]); } catch (e) { m.name = hm[1]; } }
+    }
     if (m.kind === 'done') markReached(m.name, m.url, ts, { note: m.note });
     else if (m.kind === 'todo') addTodo(m.name, m.url, ts, m.note);
     else return false;

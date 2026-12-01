@@ -192,7 +192,7 @@
       '<div class="state" data-state></div>' +
       '<div class="sub" data-sub></div>' +
       (TSA.GOALS[a] ? '<div class="goalbar" data-gbar><i></i></div><div class="goaltxt"><span data-gtxt></span> <button type="button" class="linkbtn" data-goal>Goal</button></div>' : '') +
-      '<div class="cbtns"><button type="button" class="tbtn" data-toggle>Start</button><button type="button" class="ghost" data-newblock hidden title="End this block and start the next one right away (resets the timer completely)">⏭ New block</button></div>' +
+      '<div class="cbtns"><button type="button" class="tbtn" data-toggle>Start</button><button type="button" class="tbtn" data-newblock hidden title="End this block and start the next one right away (resets the timer completely)">⏭ New block</button></div>' +
       '<button type="button" class="nbtn" data-note>📝 Note</button></article>';
   }).join('');
   ACTS.forEach(function (a) {
@@ -209,7 +209,8 @@
       r.el.classList.toggle('on', on);
       r.btn.classList.toggle('on', on);
       r.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      r.nblk.hidden = !(on && (a === 'work' || a === 'workflow'));
+      var nbOn = on && (a === 'work' || a === 'workflow');   // while Work/Workflow runs, "New block" takes the place of Stop (pause with the Paused timer)
+      r.nblk.hidden = !nbOn; r.btn.hidden = nbOn;
       if (a === 'work') {
         workRem = tm.mode === 'running' ? Math.max(0, Math.ceil((tm.endAt - now) / 1000))
           : tm.mode === 'paused' ? Math.ceil(tm.remainingMs / 1000) : TSA.WORK_SEC;
