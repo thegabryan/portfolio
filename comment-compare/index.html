@@ -34,11 +34,11 @@
       <div class="board-head"><div class="side-head"><span>Mine</span><span class="dot"></span></div><div></div><div class="side-head"><span class="dot"></span><span>AI</span></div></div>
       <div class="drop-row"><div class="drop-zone mine-drop" data-drop-side="mine" tabindex="0"><strong>Drop comments here</strong>Mine · Paste or drag text</div><div class="drop-spacer" aria-hidden="true">⇣</div><div class="drop-zone ai-drop" data-drop-side="ai" tabindex="0"><strong>Drop comments here</strong>AI · Paste or drag text</div></div>
       <div id="commentList"></div>
-      <div class="side-switch-row"><div class="segmented side-switch" role="group" aria-label="Choose export side"><button type="button" class="active" data-side-choice="mine" aria-pressed="true">Mine</button><button type="button" data-side-choice="ai" aria-pressed="false">AI</button></div></div>
+      <div class="side-switch-row"><div class="segmented side-switch" role="group" aria-label="Choose export side"><button type="button" class="active" data-side-choice="mine" aria-pressed="true">Left</button><button type="button" data-side-choice="ai" aria-pressed="false">Right</button></div></div>
     </section>
     <section class="export-controls" aria-label="Export settings">
       <div class="control-group"><span class="control-label">Format</span><div class="segmented" role="group" aria-label="Choose export format"><button type="button" class="active" data-format-choice="json" aria-pressed="true">JSON</button><button type="button" data-format-choice="txt" aria-pressed="false">TXT</button></div></div>
-      <span class="export-note" id="exportNote">Exports selected comments from Mine.</span>
+      <span class="export-note" id="exportNote">Exports selected comments from the left column.</span>
       <div class="export-actions"><button class="btn" id="copyExport">Copy</button><button class="btn primary" id="downloadExport">Download</button></div>
     </section>
     <footer class="bottom-bar"><span id="countLabel">0 comments</span><div class="export-actions"><button class="btn subtle" id="selectAll">Select all</button></div></footer>
@@ -102,8 +102,8 @@
   }
   function notify(message){const toast=document.querySelector('#toast');toast.textContent=message;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2600)}
   function selectedComments(){return rows.filter(row=>row.selected).map(row=>({time:timeLabel(row.t),seconds:row.t,text:row[exportSide]||''}));}
-  function exportText(){const comments=selectedComments();if(exportFormat==='json')return JSON.stringify({title:document.querySelector('#videoTitle').value,side:sideName(exportSide),comments},null,2);return comments.map(c=>`[${c.time}] ${c.text}`).join('\n\n');}
-  function updateExportSettings(){document.querySelectorAll('[data-side-choice]').forEach(button=>{const active=button.dataset.sideChoice===exportSide;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});document.querySelectorAll('[data-format-choice]').forEach(button=>{const active=button.dataset.formatChoice===exportFormat;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});document.querySelector('#exportNote').textContent=`Exports selected comments from ${sideName(exportSide)}.`;}
+  function exportText(){const comments=selectedComments();if(exportFormat==='json')return JSON.stringify({title:document.querySelector('#videoTitle').value,comments},null,2);return comments.map(c=>`[${c.time}] ${c.text}`).join('\n\n');}
+  function updateExportSettings(){document.querySelectorAll('[data-side-choice]').forEach(button=>{const active=button.dataset.sideChoice===exportSide;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});document.querySelectorAll('[data-format-choice]').forEach(button=>{const active=button.dataset.formatChoice===exportFormat;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});document.querySelector('#exportNote').textContent=`Exports selected comments from the ${exportSide==='mine'?'left':'right'} column.`;}
   document.querySelectorAll('[data-drop-side]').forEach(zone=>{
     zone.addEventListener('dragover',event=>{event.preventDefault();event.dataTransfer.dropEffect='copy';zone.classList.add('drag-over')});
     zone.addEventListener('dragenter',event=>{event.preventDefault();zone.classList.add('drag-over')});
