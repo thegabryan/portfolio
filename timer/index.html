@@ -834,6 +834,9 @@
     });
     function openGmail(row) {
       var inp = row.querySelector('.gmq'); saveGmail(row);
+      if (!inp.value.trim()) { var ent = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; inp.value = TSA.gmailQuery(ent && ent.name); }
+      if (!inp.value.trim()) { $('lkMsg').textContent = 'Type something to search for'; inp.focus(); return; }
+      syncGmailLink(row);
       window.open(TSA.gmailUrl(inp.value), '_blank', 'noopener');
     }
     function saveGmail(row) {
@@ -856,6 +859,12 @@
       var pre = row.querySelector('.gmpre'); if (pre) pre.textContent = 'mail.google.com/mail/u/' + TSA.gmailU() + '/#search/';
     }
     $('linksDlg').addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('gmq')) syncGmailLink(e.target.closest('.gmrow')); });
+    function gmLinkClick(e) {   // always build the URL from the box at click time (never a stale or blank href)
+      var a = e.target.closest && e.target.closest('a[data-gm-open]'); if (!a || (e.type === 'auxclick' && e.button !== 1)) return;
+      e.preventDefault(); openGmail(a.closest('.gmrow'));
+    }
+    $('linksDlg').addEventListener('click', gmLinkClick);
+    $('linksDlg').addEventListener('auxclick', gmLinkClick);
     $('linksDlg').addEventListener('mousedown', function (e) {   // remember the text just before the link is clicked (left or middle button)
       var a = e.target.closest && e.target.closest('a[data-gm-open]'); if (a) saveGmail(a.closest('.gmrow'));
     });

@@ -823,7 +823,7 @@
     return out.join(' ');
   }
   function gmailU() { var n = parseInt(S.outreach.gmailU, 10); return n >= 0 && n < 20 ? n : 0; }
-  function gmailUrl(q) { return 'https://mail.google.com/mail/u/' + gmailU() + '/#search/' + encodeURIComponent(String(q || '').trim()); }
+  function gmailUrl(q) { return 'https://mail.google.com/mail/u/' + gmailU() + '/#search/' + encodeURIComponent(String(q || '').replace(/\s+/g, ' ').trim().toLowerCase()); }
   function gmailFor(it) { var q = it && it.gmailQ != null ? it.gmailQ : gmailQuery(it && it.name); return { q: q, url: gmailUrl(q) }; }
   function setGmailQ(id, q) { var it = leadById(id); if (!it) return false; it.gmailQ = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200); save(); return true; }
   function setGmailU(n) {
