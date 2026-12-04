@@ -716,7 +716,7 @@
         var advLbl = { A: 'Replied ✓', B: 'Pitched ✓', C: 'Closed ✓' }, advTitle = { A: 'They replied: move to Replied', B: 'Move to Pitched', C: 'Move to Closed' };
         var L = x.stage === 'A' ? x.log : x.stage === 'B' ? x.logB : x.logC;
         if (x.status === 'active') {
-          html = b('primary', 'done', 'Followed up', 'Log a follow-up now') + b('ghost', 'adv', advLbl[x.stage], advTitle[x.stage]) + b('ghost', 'ni', 'Not interested', 'Mark as not interested');
+          html = b('primary', 'done', 'Followed up', 'Log a follow-up now') + b('ghost', 'adv', advLbl[x.stage], advTitle[x.stage]) + b('ghost', 'ni', 'Not interested', 'Mark as not interested') + b('ghost', 'stop', 'Stop', 'Stop the reminders for this creator');
         } else {
           html = (x.ni || x.status === 'stopped' ? b('ghost', 'react', 'Reopen', 'Put it back into Follow-ups') : '') + (x.stage !== 'D' && !x.ni ? b('ghost', 'adv', advLbl[x.stage], advTitle[x.stage]) : '');
         }
@@ -822,6 +822,7 @@
         if (d.lkAct === 'done') { TSA.followDone(ent.id); S = TSA.get(); lastLstHtml = ''; renderFollow(); $('linksDlg').close(); showNotice('Follow-up logged ✓'); return; }
         else if (d.lkAct === 'adv') { TSA.pipeAdvance(ent.id); msg = 'Moved to the next stage ✓'; }
         else if (d.lkAct === 'ni') { TSA.pipeNotInterested(ent.id, true); msg = 'Marked not interested'; }
+        else if (d.lkAct === 'stop') { TSA.followStop(ent.id, 'stopped'); msg = 'Stopped'; }
         else if (d.lkAct === 'react') { TSA.pipeNotInterested(ent.id, false); msg = 'Reopened ✓'; }
         upd(); $('lkMsg').textContent = msg; return;
       }
