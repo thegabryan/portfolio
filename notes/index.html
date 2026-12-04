@@ -3697,7 +3697,10 @@ function renderNotesView() {
   // "Everything below is done": only when the notes from some point to the end are all done and something above is not
   let doneFrom = rest.length;
   while (doneFrom > 0 && rest[doneFrom - 1].done) doneFrom--;
-  const showDoneLine = doneFrom > 0 && doneFrom < rest.length;
+  const pinnedOpen = pinned.some(n => !n.done);
+  const allDone = !pinnedOpen && rest.length > 0 && doneFrom === 0;   // nothing left to do in this view: say so at the very top
+  const showDoneLine = doneFrom < rest.length && (doneFrom > 0 || pinnedOpen);
+  if (allDone || (!rest.length && pinned.length && !pinnedOpen)) box.appendChild(el('div', 'done-line', '✓ EVERYTHING BELOW IS DONE ✓'));
   const group = (shown, full, label) => {
     if (label) box.appendChild(el('div', 'section-label', label));
     shown.forEach((n, i) => {
