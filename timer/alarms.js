@@ -243,27 +243,54 @@
     var opts = function (n) { var s = ''; for (var i = 0; i < n; i++) s += '<option value="' + i + '">' + pad(i) + '</option>'; return s; };
     dlg.innerHTML = '<h2>⏰ Alarms</h2>' +
       '<p class="muted">Rings (loud, repeating) while any page of this site is open. Times use the 24-hour clock.</p>' +
-      '<div class="alform"><select id="alH" aria-label="Hour">' + opts(24) + '</select><b>:</b><select id="alM" aria-label="Minute">' + opts(60) + '</select>' +
+      '<div class="alform"><input id="alT" type="text" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="HH:MM" aria-label="Time (24-hour, e.g. 1530 or 15:30)" title="Type the time: 1530, 15:30, 930 or 9pm"><button type="button" class="ghost" id="alPadBtn" title="Open a number pad" aria-label="Number pad">🔢</button>' +
       '<input id="alDate" type="date" aria-label="Day" title="Day it rings"><input id="alLabel" type="text" maxlength="60" placeholder="Label (optional)" aria-label="Label">' +
       '<select id="alRep" aria-label="Repeat"><option value="once">Once</option><option value="daily">Every day</option></select>' +
       '<button type="button" class="primary" id="alAdd">Add</button><button type="button" class="ghost" id="alCancel" hidden>Cancel</button></div>' +
+      '<div class="alpad" id="alPad" hidden><div class="alpadv" id="alPadV">--:--</div><div class="alpadg">' + [1,2,3,4,5,6,7,8,9,'⌫',0,'OK'].map(function (k) { return '<button type="button" class="ghost" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div></div>' +
       '<div id="alList"></div><p class="muted" id="alTestMsg" style="margin:8px 0 0"></p><div class="drow"><button type="button" class="ghost" id="alTest">🔊 Test sound</button><button type="button" class="primary" id="alClose">Close</button></div>';
     document.body.appendChild(dlg);
     dlg.querySelector('#alTest').addEventListener('click', function () {
       var m = dlg.querySelector('#alTestMsg'); m.textContent = 'Playing…';
       if (window.TSA && TSA.testSound) TSA.testSound().then(function (r) { m.textContent = r.text; }); else m.textContent = 'Sound test is not available on this page.';
     });
-    listEl = dlg.querySelector('#alList'); hSel = dlg.querySelector('#alH'); mSel = dlg.querySelector('#alM');
+    listEl = dlg.querySelector('#alList');
+    var tIn = dlg.querySelector('#alT'), padEl = dlg.querySelector('#alPad'), padV = dlg.querySelector('#alPadV'), padDigits = '';
+    /* "1530", "15:30", "930", "9", "9pm", "9:30 am" -> [h, m] (24-hour) or null */
+    var parseT = function (v) {
+      v = String(v || '').trim().toLowerCase(); var ap = /(a|p)m?$/.exec(v); if (ap) v = v.slice(0, ap.index).trim();
+      var h, m, mt = /^(\d{1,2})\s*[:.h]\s*(\d{1,2})$/.exec(v);
+      if (mt) { h = +mt[1]; m = +mt[2]; }
+      else if (/^\d{1,4}$/.test(v)) { if (v.length <= 2) { h = +v; m = 0; } else { m = +v.slice(-2); h = +v.slice(0, -2); } }
+      else return null;
+      if (ap) { if (h < 1 || h > 12) return null; h = h % 12 + (ap[1] === 'p' ? 12 : 0); }
+      return h <= 23 && m <= 59 ? [h, m] : null;
+    };
+    var setT = function (h, m) { tIn.value = pad(h) + ':' + pad(m); tIn.classList.remove('bad'); };
+    var readT = function () { var r = parseT(tIn.value); tIn.classList.toggle('bad', !r); if (!r) tIn.focus(); else setT(r[0], r[1]); return r; };
+    tIn.addEventListener('input', function () { tIn.classList.remove('bad'); });
+    tIn.addEventListener('blur', function () { var r = parseT(tIn.value); if (r) setT(r[0], r[1]); });
+    tIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); dlg.querySelector('#alAdd').click(); } });
+    var padShow = function () { var r = parseT(padDigits); padV.textContent = padDigits ? (r ? pad(r[0]) + ':' + pad(r[1]) : padDigits + ' ?') : '--:--'; padV.classList.toggle('bad', !!padDigits && !r); };
+    dlg.querySelector('#alPadBtn').addEventListener('click', function () { padEl.hidden = !padEl.hidden; padDigits = ''; padShow(); });
+    padEl.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return; var k = b.dataset.k;
+      if (k === '⌫') padDigits = padDigits.slice(0, -1);
+      else if (k === 'OK') { var r = parseT(padDigits); if (r) { setT(r[0], r[1]); padEl.hidden = true; } return padShow(); }
+      else if (padDigits.length < 4) padDigits += k;
+      padShow();
+    });
     btn.addEventListener('click', function () {
-      var n = new Date(Date.now() + 3600e3); hSel.value = n.getHours(); mSel.value = 0;
+      var n = new Date(Date.now() + 3600e3); setT(n.getHours(), 0); padEl.hidden = true;
       endEdit(); refreshUi(); dlg.showModal();
     });
     var editId = '', addBtn = dlg.querySelector('#alAdd'), cancelBtn = dlg.querySelector('#alCancel');
     var endEdit = function () { editId = ''; addBtn.textContent = 'Add'; cancelBtn.hidden = true; dlg.querySelector('#alLabel').value = ''; dlg.querySelector('#alRep').value = 'once'; dlg.querySelector('#alDate').value = dayStr(Date.now()); };
     addBtn.addEventListener('click', function () {
       var label = dlg.querySelector('#alLabel').value.trim(), rep = dlg.querySelector('#alRep').value;
-      var dayV = dlg.querySelector('#alDate').value;
-      if (editId) update(editId, +hSel.value, +mSel.value, label, rep, dayV); else add(+hSel.value, +mSel.value, label, rep, dayV);
+      var dayV = dlg.querySelector('#alDate').value, tm = readT(); if (!tm) return;
+      if (editId) update(editId, tm[0], tm[1], label, rep, dayV); else add(tm[0], tm[1], label, rep, dayV);
+      padEl.hidden = true;
       endEdit();
     });
     cancelBtn.addEventListener('click', endEdit);
@@ -271,7 +298,7 @@
       var ed = e.target.closest('[data-edit]');
       if (ed) {                                              // put the alarm in the form; Save changes it in place
         var al = read().filter(function (a) { return a.id === ed.dataset.edit; })[0]; if (!al) return;
-        editId = al.id; hSel.value = al.h; mSel.value = al.m; dlg.querySelector('#alDate').value = dayStr(al.at);
+        editId = al.id; setT(al.h, al.m); dlg.querySelector('#alDate').value = dayStr(al.at);
         dlg.querySelector('#alLabel').value = al.label || ''; dlg.querySelector('#alRep').value = al.repeat === 'daily' ? 'daily' : 'once';
         addBtn.textContent = 'Save changes'; cancelBtn.hidden = false; dlg.querySelector('#alLabel').focus(); return;
       }
