@@ -449,7 +449,7 @@
   var noteHtml = function (x) { return x.note ? '<div class="lnote">' + esc(x.note).replace(/\n/g, '<br>') + '</div>' : ''; };
   var chatBtns = function (x) {
     var cs = TSA.chatsOf(x), nv = TSA.newVideos(x).length;   // pinned links are shown only in the 📁 Links popup
-    return (nv ? '<button type="button" class="ghost newvidbtn" data-vids="' + x.id + '" title="Open their Links with the new videos">🎬 ' + nv + ' new</button><button type="button" class="ghost newvidseen" data-vids-seen="' + x.id + '" title="Mark all their new videos as seen">✓ Seen</button>' : '') + '<button type="button" class="ghost chatlink" data-links="' + x.id + '" title="Everything linked to this creator">📁 Links' + (cs.length ? ' ' + cs.length : '') + '</button>';
+    return (nv ? '<button type="button" class="ghost newvidbtn" data-vids="' + x.id + '" title="Open their Links with the new videos">🎬 ' + nv + ' new</button><button type="button" class="ghost newvidseen" data-vids-seen="' + x.id + '" title="Mark all their new videos as seen">✓ Seen</button>' : '') + '<button type="button" class="ghost chatlink" data-links="' + x.id + '" title="Stage, actions, links and emails for this creator">ℹ️ Info' + (cs.length ? ' ' + cs.length : '') + '</button>';
   };
   var pencil = function (id) { return '<button type="button" class="ghost" data-edit="' + id + '" title="Edit or delete">✏️ Edit</button>'; };
   /* edit popup for one entry (kind: 'todo' or 'follow'): two columns, Save / Cancel / Delete always visible */
@@ -517,17 +517,16 @@
     var total = f.log.length + f.logB.length + f.logC.length, btns;
     if (f.status === 'active') {
       var isDue = f.due <= now && !TSA.isWaiting(f, now);
-      btns = '<button type="button" class="primary" data-fu-done="' + f.id + '">Followed up</button><button type="button" class="ghost" data-fu-adv="' + f.id + '" title="Move to the next stage (starts its own follow-ups)">' + advLbl[f.stage] + '</button><button type="button" class="ghost" data-fu-ni="' + f.id + '" title="Mark as not interested">Not interested</button><button type="button" class="ghost" data-fu-stop="' + f.id + '">Stop</button>';
+      btns = ''; var _unused = '<button type="button" class="primary" data-fu-done="' + f.id + '">Followed up</button><button type="button" class="ghost" data-fu-adv="' + f.id + '" title="Move to the next stage (starts its own follow-ups)">' + advLbl[f.stage] + '</button><button type="button" class="ghost" data-fu-ni="' + f.id + '" title="Mark as not interested">Not interested</button><button type="button" class="ghost" data-fu-stop="' + f.id + '">Stop</button>';
       var ph = TSA.followPhase(f);
       return row(f, 'follow', stageOf(f) + ' · ' + (ph.kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[f.stage] + ' follow-ups' : '<span class="fuphase ' + ph.kind + '">' + ph.tag + '</span>') + ' · ' + (isDue ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(f.due)) + ' · outreach ' + dayLbl(f.started) + srcMail(f) + (ph.kind === 'normal' ? '' : '<span class="fuhow ' + ph.kind + '">' + ph.tip + '</span>'), btns);
     }
     var lab = f.ni ? 'not interested' : f.stage === 'D' ? 'closed ✓' : f.status === 'stopped' ? 'stopped' : 'all follow-ups done';
-    btns = (f.ni || f.status === 'stopped' ? '<button type="button" class="ghost" data-fu-react="' + f.id + '" title="Put it back into Follow-ups">Reopen</button>' : '') +
-      (f.stage !== 'D' && !f.ni ? '<button type="button" class="ghost" data-fu-adv="' + f.id + '" title="Move to the next stage">' + advLbl[f.stage] + '</button>' : '');
+    btns = '';
     return row(f, 'follow', stageOf(f) + ' · ' + lab + ' · ' + total + ' follow-up' + (total === 1 ? '' : 's') + ' · outreach ' + dayLbl(f.started) + srcMail(f), btns);
   }
   function todoRow(t) {
-    return row(t, 'todo', 'added ' + dayLbl(t.added) + srcMail(t), '<button type="button" class="primary" data-td-reach="' + t.id + '">Outreached ✓</button><button type="button" class="ghost" data-td-del="' + t.id + '">Remove</button>');
+    return row(t, 'todo', 'added ' + dayLbl(t.added) + srcMail(t), '');
   }
   var lastTabsHtml = '';
   function paintLists() {
@@ -711,16 +710,20 @@
       var isTodo = !x.stage && !TSA.followList().some(function (y) { return y.id === x.id; });
       var b = function (cls, key, label, title) { return '<button type="button" class="' + cls + '" data-lk-act="' + key + '" title="' + esc(title) + '">' + label + '</button>'; };
       var html = '', now = Date.now();
-      if (isTodo) html = b('primary', 'reach', 'Outreached ✓', 'Count it as outreached now') + b('ghost', 'todo-del', 'Remove', 'Remove from To reach out');
+      if (isTodo) html = b('primary', 'reach', 'Outreached ✓', 'You sent the first message: counts it as outreached today and starts the follow-up reminders (day 1, then every 2 days)') + b('ghost', 'todo-del', 'Remove', 'Remove from To reach out');
       else {
-        var advLbl = { A: 'Replied ✓', B: 'Pitched ✓', C: 'Closed ✓' }, advTitle = { A: 'They replied: move to Replied', B: 'Move to Pitched', C: 'Move to Closed' };
-        var L = x.stage === 'A' ? x.log : x.stage === 'B' ? x.logB : x.logC;
-        if (x.status === 'active') {
-          html = b('primary', 'done', 'Followed up', 'Log a follow-up now') + b('ghost', 'adv', advLbl[x.stage], advTitle[x.stage]) + b('ghost', 'ni', 'Not interested', 'Mark as not interested') + b('ghost', 'stop', 'Stop', 'Stop the reminders for this creator');
-        } else {
-          html = (x.ni || x.status === 'stopped' ? b('ghost', 'react', 'Reopen', 'Put it back into Follow-ups') : '') + (x.stage !== 'D' && !x.ni ? b('ghost', 'adv', advLbl[x.stage], advTitle[x.stage]) : '');
-        }
-        html += '<span class="muted lkstate">' + TSA.STAGE_LABEL[x.stage] + (x.ni ? ' · not interested' : x.status === 'active' ? ' · ' + (TSA.followPhase(x).kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups' : '<span class="fuphase ' + TSA.followPhase(x).kind + '">' + TSA.followPhase(x).tag + '</span>') + ' · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : ' · reminders finished') + '</span>';
+        var order = ['A', 'B', 'C', 'D'], at = order.indexOf(x.stage), L = x.stage === 'A' ? x.log : x.stage === 'B' ? x.logB : x.logC;
+        var stg = [['B', 'Replied ✓', 'They answered you. Moves to Replied and starts that stage\'s own follow-up reminders.'], ['C', 'Pitched ✓', 'You sent your offer or quote. Moves to Pitched and starts its follow-up reminders.'], ['D', 'Closed ✓', 'They said yes: the client is won. Moves to Closed and stops reminders.']];
+        var btn = function (cls, key, label, title, off) { return '<button type="button" class="' + cls + '"' + (key ? ' data-lk-act="' + key + '"' : '') + (off ? ' disabled style="opacity:.4;cursor:not-allowed"' : '') + ' title="' + esc(title) + '">' + label + '</button>'; };
+        var active = x.status === 'active';
+        if (active) html += btn('primary', 'done', 'Followed up', 'You sent a follow-up message now. Logs it and sets the next reminder (closes this popup).');
+        stg.forEach(function (g) {
+          var passed = order.indexOf(g.g || g[0]) <= at;
+          html += btn('ghost', passed ? '' : 'adv:' + g[0], g[1], passed ? 'Already reached this stage (or beyond)' : g[2], passed);
+        });
+        if (active) html += btn('ghost', 'ni', 'Not interested', 'They said no (or never will). Stops reminders and moves to Not interested.', !!x.ni) + btn('ghost', 'stop', 'Stop', 'Stop the reminders for this creator without marking a reply. Reopen brings them back.');
+        else if (x.ni || x.status === 'stopped') html += btn('ghost', 'react', 'Reopen', 'Put it back into Follow-ups');
+        html += '<span class="muted lkstate">' + TSA.STAGE_LABEL[x.stage] + (x.ni ? ' · not interested' : active ? ' · ' + (TSA.followPhase(x).kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups' : '<span class="fuphase ' + TSA.followPhase(x).kind + '">' + TSA.followPhase(x).tag + '</span>') + ' · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : x.status === 'stopped' ? ' · stopped' : ' · reminders finished') + '</span>';
       }
       $('lkActions').innerHTML = html;
     }
@@ -741,7 +744,7 @@
     function paintLinks() {
       var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0];
       if (!x) { $('linksDlg').close(); return; }
-      $('linksHead').innerHTML = '<h2>📁 ' + esc(x.name || 'Creator') + '</h2><div class="lrow" style="border-top:0">' + '<div class="lmain">' + leadHtml(x) + noteHtml(x) + '</div>' +
+      $('linksHead').innerHTML = '<h2>ℹ️ ' + esc(x.name || 'Creator') + '</h2><div class="lrow" style="border-top:0">' + '<div class="lmain">' + leadHtml(x) + noteHtml(x) + '</div>' +
         '<div class="lbtns">' + (/^https?:\/\//i.test(x.url || '') ? '<a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open channel ↗</a>' : '') + '</div></div>';
       paintLinkActions(x); paintVids(x);
       var cs = TSA.chatsOf(x), gm = TSA.gmailFor(x);
@@ -820,7 +823,7 @@
         if (d.lkAct === 'reach') { askWhen(ent); return; }
         if (d.lkAct === 'todo-del') { TSA.removeTodo(ent.id); S = TSA.get(); lastLstHtml = ''; renderFollow(); $('linksDlg').close(); return; }
         if (d.lkAct === 'done') { TSA.followDone(ent.id); S = TSA.get(); lastLstHtml = ''; renderFollow(); $('linksDlg').close(); showNotice('Follow-up logged ✓'); return; }
-        else if (d.lkAct === 'adv') { TSA.pipeAdvance(ent.id); msg = 'Moved to the next stage ✓'; }
+        else if (/^adv:/.test(d.lkAct)) { var tg = d.lkAct.slice(4), g = 0; while (g++ < 4) { var cur = TSA.followList().filter(function (y) { return y.id === ent.id; })[0]; if (!cur || cur.stage === tg || cur.stage === 'D') break; TSA.pipeAdvance(ent.id); } msg = 'Moved to ' + TSA.STAGE_LABEL[tg] + ' ✓'; }
         else if (d.lkAct === 'ni') { TSA.pipeNotInterested(ent.id, true); msg = 'Marked not interested'; }
         else if (d.lkAct === 'stop') { TSA.followStop(ent.id, 'stopped'); msg = 'Stopped'; }
         else if (d.lkAct === 'react') { TSA.pipeNotInterested(ent.id, false); msg = 'Reopened ✓'; }
