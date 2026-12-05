@@ -26,10 +26,11 @@ label{font-size:14px}.muted{color:var(--muted);font-size:13px}
 <body>
 <main>
 <h1>🔎 Editing Job Finder</h1>
-<p class="muted">Install <a href="x-job-finder.user.js">the X script</a> once. Then open a search, and refresh it whenever you want to check for new posts. Keep the timer page open to receive saved leads. <a href="/timer/">Timer</a></p>
+<p class="muted">Install <a href="x-job-finder.user.js">the X script</a> once. Open one search, then press "Check this page" on X. Keep the timer page open to receive saved leads. <a href="/timer/">Timer</a></p>
 
 <section><h2>Searches (last <span id="days">7</span> days, newest first)</h2><div id="searches"></div>
-<h3>Custom words</h3><div class="row"><input id="custom" placeholder="e.g. history channel editor" size="30"><button id="go">Search X</button></div></section>
+<h3>Custom words</h3><div class="row"><input id="custom" placeholder="e.g. history channel editor" size="30"><button id="go">Search X</button></div>
+<p class="muted" id="wait" role="status"></p></section>
 
 <section><h2>Settings</h2>
 <h3>Minimum rate in USD (0 = show everything)</h3>
@@ -41,7 +42,7 @@ label{font-size:14px}.muted{color:var(--muted);font-size:13px}
 <div class="row" style="margin-top:8px"><label>R$ per US$ <input type="number" step="0.01" min="0.1" data-cfg="brl"></label><span class="muted" id="fx"></span>
 <label>Max age (days) <input type="number" min="1" max="60" data-cfg="maxDays"></label></div>
 <h3>Collapse</h3><div class="row" id="hides"></div>
-<h3>Alerts for new jobs</h3><div class="row" id="alerts"></div></section>
+</section>
 
 <section><h2>Saved jobs (<span id="count">0</span>)</h2>
 <div class="row"><button id="csv">Export CSV</button></div><div id="jobs"></div></section>
@@ -51,7 +52,7 @@ label{font-size:14px}.muted{color:var(--muted);font-size:13px}
   const $ = id => document.getElementById(id);
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-  const cfg = Object.assign({ minVideo: 0, minMinute: 0, minMonth: 0, brl: 5.4, maxDays: 7, hideUnpaid: true, hideShort: true, hideOld: true, hidePromo: true, sound: true, notify: true, blink: true, highlight: true }, load('jobs_cfg', {}));
+  const cfg = Object.assign({ minVideo: 0, minMinute: 0, minMonth: 0, brl: 5.4, maxDays: 7, hideUnpaid: true, hideShort: true, hideOld: true, hidePromo: true, highlight: true }, load('jobs_cfg', {}));
   let jobs = load('jobs_saved', []);
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   const send = msg => window.postMessage(Object.assign({ channel: 'jobs-bridge', from: 'page' }, msg), location.origin);
@@ -81,7 +82,16 @@ label{font-size:14px}.muted{color:var(--muted);font-size:13px}
       el('div', { className: 'row' }, ...Object.entries(set).map(([label, q]) => el('a', { className: 'btn', textContent: label, href: url(q, lang), target: '_blank', rel: 'noopener' })))
     ]));
   };
-  $('go').onclick = () => { const w = $('custom').value.trim(); if (w) window.open(url(w), '_blank', 'noopener'); };
+  // one search at a time: none while a search tab is open, and at least a minute between searches
+  let tabOpen = false;
+  const waitLeft = () => Math.max(0, Math.ceil((load('jobs_last', 0) + 60000 - Date.now()) / 1000));
+  const blocked = () => tabOpen ? 'Close your open X search first.' : waitLeft() ? `Wait ${waitLeft()} s before the next search.` : '';
+  const showWait = () => { $('wait').textContent = blocked(); };
+  const allow = () => { if (blocked()) { showWait(); return false; } store('jobs_last', Date.now()); setTimeout(showWait, 0); return true; };
+  setInterval(showWait, 1000);
+  const guard = e => { if (e.type === 'auxclick' && e.button !== 1) return; if (e.target.closest('a') && !allow()) e.preventDefault(); };
+  $('searches').addEventListener('click', guard); $('searches').addEventListener('auxclick', guard);
+  $('go').onclick = () => { const w = $('custom').value.trim(); if (w && allow()) window.open(url(w), '_blank', 'noopener'); };
   $('custom').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
 
   const brlHints = () => document.querySelectorAll('[data-brl]').forEach(s => { s.textContent = cfg[s.dataset.brl] > 0 ? `≈ R$${Math.round(cfg[s.dataset.brl] * cfg.brl)}` : ''; });
@@ -91,8 +101,7 @@ label{font-size:14px}.muted{color:var(--muted);font-size:13px}
     i.onchange = () => { const n = parseFloat(i.value); if (n >= Number(i.min)) cfg[i.dataset.cfg] = n; i.value = cfg[i.dataset.cfg]; if (i.dataset.cfg === 'brl') { cfg.brlManual = true; $('fx').textContent = 'set by you'; } changed(); };
   });
   const box = (key, label) => { const c = el('input', { type: 'checkbox', checked: cfg[key] }); c.onchange = () => { cfg[key] = c.checked; changed(); }; return el('label', {}, c, ' ' + label); };
-  $('hides').append(box('hidePromo', 'Self-promo and spam'), box('hideUnpaid', 'Unpaid'), box('hideShort', 'Short-form only'), box('hideOld', 'Older than max age'));
-  $('alerts').append(box('sound', 'Sound'), box('notify', 'Desktop notification'), box('blink', 'Blinking tab title'), box('highlight', 'Highlight post'));
+  $('hides').append(box('hidePromo', 'Self-promo and spam'), box('hideUnpaid', 'Unpaid'), box('hideShort', 'Short-form only'), box('hideOld', 'Older than max age'), box('highlight', 'Highlight new jobs'));
 
   const drawJobs = () => {
     $('count').textContent = jobs.length;
@@ -117,6 +126,7 @@ label{font-size:14px}.muted{color:var(--muted);font-size:13px}
     const d = e.data;
     if (e.origin !== location.origin || !d || d.channel !== 'jobs-bridge' || d.from !== 'userscript') return;
     if (d.type === 'ready') send({ type: 'cfg', cfg });
+    else if (d.type === 'tabs') tabOpen = d.open;
     else if (d.type === 'jobs' && d.items.length) {
       for (const j of d.items) if (!jobs.some(x => x.id === j.id)) jobs.push(j);
       if (store('jobs_saved', jobs)) send({ type: 'ack', ids: d.items.map(j => j.id) });

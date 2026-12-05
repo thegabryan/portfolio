@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X Job Finder
 // @namespace    local.x-job-finder
-// @version      1.0
-// @description  Flags video editing jobs on X search, collapses noise, saves jobs to gabryan.com/jobs and the Focus Timer "To reach out" list.
+// @version      1.1
+// @description  On X search, press "Check this page" to label video editing jobs and collapse noise once; saves jobs to gabryan.com/jobs and the Focus Timer "To reach out" list.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://gabryan.com/jobs*
@@ -14,7 +14,6 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
-// @grant        GM_notification
 // ==/UserScript==
 
 (() => {
@@ -22,7 +21,7 @@
 
   const DEFAULTS = { minVideo: 0, minMinute: 0, minMonth: 0, brl: 5.4, maxDays: 7,
     hideUnpaid: true, hideShort: true, hideOld: true, hidePromo: true,
-    sound: true, notify: true, blink: true, highlight: true };
+    highlight: true };
 
   // ---- classification (pure) ----
   const strip = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’‘]/g, "'");
@@ -94,6 +93,9 @@
     });
     post({ channel: 'jobs-bridge', from: 'userscript', type: 'ready' });
     GM_addValueChangeListener('xjf:inbox', send);
+    // is an X search tab open? (the page allows one at a time)
+    setInterval(() => post({ channel: 'jobs-bridge', from: 'userscript', type: 'tabs',
+      open: Object.values(get('tabs', {})).some(at => Date.now() - at < 90000) }), 1000);
     return;
   }
 
@@ -110,7 +112,7 @@
     return;
   }
 
-  // ---- X search pages ----
+  // ---- X search pages: nothing reads or changes posts until the button is pressed ----
   const style = document.createElement('style');
   style.textContent = `
     article[data-xjf-hide]:not([data-xjf-open]) > :not(.xjf-bar){display:none!important}
@@ -122,30 +124,6 @@
 
   const el = (tag, text) => { const n = document.createElement(tag); n.textContent = text; return n; };
   const fresh = new Set();            // ids found for the first time in this page load
-  let pending = 0, flushTimer = 0, blinkTimer = 0, title = '', audio = null;
-
-  function beep() {
-    try {
-      audio = audio || new AudioContext(); audio.resume();
-      [0, .18].forEach(at => {
-        const o = audio.createOscillator(), g = audio.createGain();
-        o.frequency.value = 880; g.gain.value = .2; o.connect(g).connect(audio.destination);
-        o.start(audio.currentTime + at); o.stop(audio.currentTime + at + .12);
-      });
-    } catch { /* sound blocked until the page is clicked */ }
-  }
-  const stopBlink = () => { if (!blinkTimer) return; clearInterval(blinkTimer); blinkTimer = 0; document.title = title; };
-  ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, stopBlink, true));
-  function alertNew() {
-    const c = cfg(), text = `${pending} new editing job${pending > 1 ? 's' : ''} on X`;
-    pending = 0;
-    if (c.sound) beep();
-    if (c.notify) GM_notification({ title: 'X Job Finder', text, timeout: 8000, onclick: () => window.focus() });
-    if (c.blink && !blinkTimer) {
-      title = document.title; let on = false;
-      blinkTimer = setInterval(() => { on = !on; document.title = on ? '🔔 ' + text : title; }, 900);
-    }
-  }
 
   function save(info) {
     const saved = get('saved', []);
@@ -163,12 +141,9 @@
     if (!link || !body) return;
     const m = /^\/([^/]+)\/status\/(\d+)/.exec(link.getAttribute('href'));
     if (!m) return;
-    const [, who, id] = m, c = cfg(), key = id + '|' + JSON.stringify(c) + get('saved', []).includes(id);
-    if (article.dataset.xjf === key && article.querySelector('.xjf-bar, .xjf-none')) return;
-    if (!article.dataset.xjf?.startsWith(id + '|')) delete article.dataset.xjfOpen;
-    article.dataset.xjf = key;
-    article.querySelectorAll('.xjf-bar, .xjf-none').forEach(n => n.remove());
-    delete article.dataset.xjfHide; delete article.dataset.xjfNew;
+    const [, who, id] = m, c = cfg();
+    article.querySelectorAll('.xjf-bar').forEach(n => n.remove());
+    delete article.dataset.xjfHide; delete article.dataset.xjfNew; delete article.dataset.xjfOpen;
 
     const text = body.innerText, age = (Date.now() - Date.parse(time.dateTime)) / 864e5;
     const r = classify(text, age, c);
@@ -180,10 +155,7 @@
       bar.append(el('span', `Hidden: ${r.reasons.join(', ')} · @${who}`), b);
     } else if (r.job) {
       const seen = get('seen', []);
-      if (!seen.includes(id)) {
-        set('seen', seen.concat(id).slice(-3000)); fresh.add(id); pending++;
-        clearTimeout(flushTimer); flushTimer = setTimeout(alertNew, 1500);
-      }
+      if (!seen.includes(id)) { set('seen', seen.concat(id).slice(-3000)); fresh.add(id); }
       if (fresh.has(id) && c.highlight) article.dataset.xjfNew = '1';
       bar.append(el('span', fresh.has(id) ? '🟢 New job' : 'Job'));
       r.niches.forEach(n => bar.append(el('span', n)));
@@ -202,6 +174,26 @@
     article.prepend(bar);
   }
 
-  const scan = () => { if (location.pathname === '/search') document.querySelectorAll('article[data-testid="tweet"]').forEach(handle); };
-  setInterval(scan, 800);
+  const check = el('button', 'Check this page');
+  check.style.cssText = 'position:fixed;right:16px;bottom:90px;z-index:99999;cursor:pointer;border:0;border-radius:99px;padding:10px 16px;background:#2f6fed;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 2px 10px #0006';
+  check.onclick = () => document.querySelectorAll('article[data-testid="tweet"]').forEach(handle);
+  document.body.appendChild(check);
+
+  // only shows/hides the button and tells the jobs page that a search tab is open; it does not touch posts
+  const tab = Math.random().toString(36).slice(2);
+  const beat = open => {
+    const tabs = Object.fromEntries(Object.entries(get('tabs', {})).filter(([k, at]) => k !== tab && Date.now() - at < 90000));
+    if (open) tabs[tab] = Date.now();
+    set('tabs', tabs);
+  };
+  let was = false;
+  const tick = () => {
+    const on = location.pathname === '/search';
+    check.hidden = !on;
+    check.style.display = on ? '' : 'none';
+    if (on || was) beat(on);
+    was = on;
+  };
+  addEventListener('pagehide', () => beat(false));
+  tick(); setInterval(tick, 2000);
 })();
