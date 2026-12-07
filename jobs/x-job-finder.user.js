@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X Job Finder
 // @namespace    local.x-job-finder
-// @version      1.1
-// @description  On X search, press "Check this page" to label video editing jobs and collapse noise once; saves jobs to gabryan.com/jobs and the Focus Timer "To reach out" list.
+// @version      1.2
+// @description  On X search, labels video editing jobs and collapses noise by itself as posts load ("Check this page" re-runs it); saves jobs to gabryan.com/jobs and the Focus Timer "To reach out" list.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://gabryan.com/jobs*
@@ -112,7 +112,7 @@
     return;
   }
 
-  // ---- X search pages: nothing reads or changes posts until the button is pressed ----
+  // ---- X search pages: posts are labeled as they load (only the page is touched, nothing is sent to X) ----
   const style = document.createElement('style');
   style.textContent = `
     article[data-xjf-hide]:not([data-xjf-open]) > :not(.xjf-bar){display:none!important}
@@ -142,6 +142,8 @@
     const m = /^\/([^/]+)\/status\/(\d+)/.exec(link.getAttribute('href'));
     if (!m) return;
     const [, who, id] = m, c = cfg();
+    if (article.dataset.xjfId === id && article.querySelector(':scope > .xjf-bar')) return;   // already labeled
+    article.dataset.xjfId = id;
     article.querySelectorAll('.xjf-bar').forEach(n => n.remove());
     delete article.dataset.xjfHide; delete article.dataset.xjfNew; delete article.dataset.xjfOpen;
 
@@ -174,12 +176,30 @@
     article.prepend(bar);
   }
 
+  const run = () => {
+    let n = 0;
+    document.querySelectorAll('article[data-testid="tweet"]').forEach(a => { try { handle(a); n++; } catch (e) { console.warn('X Job Finder', e); } });
+    return n;
+  };
   const check = el('button', 'Check this page');
-  check.style.cssText = 'position:fixed;right:16px;bottom:90px;z-index:99999;cursor:pointer;border:0;border-radius:99px;padding:10px 16px;background:#2f6fed;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 2px 10px #0006';
-  check.onclick = () => document.querySelectorAll('article[data-testid="tweet"]').forEach(handle);
-  document.body.appendChild(check);
+  check.style.cssText = 'position:fixed;right:16px;bottom:90px;z-index:2147483647;cursor:pointer;border:0;border-radius:99px;padding:10px 16px;background:#2f6fed;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 2px 10px #0006';
+  check.title = 'Labels every post on screen again';
+  check.addEventListener('click', e => {
+    e.stopPropagation(); e.preventDefault();
+    document.querySelectorAll('.xjf-bar').forEach(b => b.remove());   // force a fresh pass
+    const n = run();
+    check.textContent = n ? `Checked ${n} post${n > 1 ? 's' : ''}` : 'No posts on screen yet';
+    setTimeout(() => { check.textContent = 'Check this page'; }, 2500);
+  }, true);
+  (document.body || document.documentElement).appendChild(check);
 
-  // only shows/hides the button and tells the jobs page that a search tab is open; it does not touch posts
+  // label posts as X renders them (and again if X re-draws one): short pause after each burst of changes
+  let pause = 0;
+  new MutationObserver(() => { if (location.pathname !== '/search') return; clearTimeout(pause); pause = setTimeout(run, 700); })
+    .observe(document.body, { childList: true, subtree: true });
+  setTimeout(run, 1500);
+
+  // shows/hides the button and tells the jobs page that a search tab is open
   const tab = Math.random().toString(36).slice(2);
   const beat = open => {
     const tabs = Object.fromEntries(Object.entries(get('tabs', {})).filter(([k, at]) => k !== tab && Date.now() - at < 90000));
