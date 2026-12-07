@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard · Focus Timer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%8F%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <strong class="brand">Focus Timer</strong>
+    <button id="themeBtn" class="ghost hbtn" type="button">🌓</button>
+    <nav>
+      <a href="index.html">Timer</a>
+      <a class="active" href="dashboard.html">Dashboard</a>
+      <a href="outreach.html">Outreach</a>
+      <a href="review.html">Review</a>
+    </nav>
+  </header>
+
+  <div id="now" class="notice nowbar"></div>
+
+  <div class="card rangebar" id="dashRange">
+    <strong>📅 Range</strong>
+    <label>From <input type="date" id="rgFrom"></label><label>To <input type="date" id="rgTo"></label>
+    <button type="button" class="ghost" data-rg="1">Today</button><button type="button" class="ghost" data-rg="7">7 days</button><button type="button" class="ghost" data-rg="30">30 days</button><button type="button" class="ghost" data-rg="0">All time</button>
+    <span class="muted" id="rgInfo"></span>
+  </div>
+
+  <div id="stats" class="grid"></div>
+
+  <section class="card">
+    <div class="head">
+      <h2>Timeline of the day</h2>
+      <div class="nav-m"><button id="tlPrev" type="button" aria-label="Previous day">‹</button><span id="tlDay" style="margin:0 8px"></span><button id="tlNext" type="button" aria-label="Next day">›</button></div>
+    </div>
+    <div id="tl"></div>
+  </section>
+
+  <section class="card">
+    <h2>Time per activity</h2>
+    <div id="acts" class="xscroll"></div>
+  </section>
+
+  <section class="card" id="goalsCard" hidden>
+    <h2>Daily goals</h2>
+    <div id="goals" class="grid"></div>
+    <p class="muted" style="margin:10px 0 0">Set or change goals with the "Goal" link on the Work, Workout and Paused cards of the timer page. Counted over the last 30 tracked days.</p>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Score per day</h2>
+      <select id="range" aria-label="Range">
+        <option value="14">Last 14 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="all">All time</option>
+      </select>
+    </div>
+    <div id="bars"></div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2 id="calTitle">Calendar</h2>
+      <div class="nav-m"><button id="prevM" type="button" aria-label="Previous month">‹</button><button id="nextM" type="button" aria-label="Next month">›</button></div>
+    </div>
+    <div id="cal" class="cal"></div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Where each day went</h2>
+      <select id="stackRange" aria-label="Range">
+        <option value="7">Last 7 days</option>
+        <option value="14" selected>Last 14 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+    </div>
+    <div id="legend" class="legend"></div>
+    <div id="stack"></div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Share of the day</h2>
+      <select id="shareRange" aria-label="Range">
+        <option value="today" selected>Today</option>
+        <option value="7">Last 7 days</option>
+        <option value="all">All time</option>
+      </select>
+    </div>
+    <div id="share"></div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Outreach</h2>
+      <select id="ocRange" aria-label="Range">
+        <option value="14">Last 14 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+    </div>
+    <div id="ocStats" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"></div>
+    <div id="ocBars"></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>Work rounds by hour of day</h2>
+      <div id="hours"></div>
+    </section>
+    <section class="card">
+      <h2>Outreaches by hour of day</h2>
+      <div id="ocHours"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="head">
+      <h2>Outreach log</h2>
+      <input id="olQ" type="search" placeholder="Search names" aria-label="Search outreach names">
+      <button type="button" class="ghost" id="olBlank" hidden></button>
+    </div>
+    <div id="ol"></div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>🎯 Daily ask</h2></div>
+    <div id="askCard"></div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Sessions (every start and stop)</h2>
+      <select id="segAct" aria-label="Activity"></select>
+    </div>
+    <div id="segs" class="scroll"></div>
+  </section>
+
+  <section class="card" id="projCard">
+    <div class="head">
+      <h2>Time per project</h2>
+      <select id="projRange" aria-label="Range">
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="all">All time</option>
+      </select>
+    </div>
+    <div id="projects"></div>
+    <p class="muted" style="margin:10px 0 0">Work and Workflow runs. Pick a project in the note box when you stop, or later with Edit on a session.</p>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Notes</h2>
+      <div class="notes-bar">
+        <select id="noteAct" aria-label="Timer"></select>
+        <input id="noteQ" type="search" placeholder="Search notes" aria-label="Search notes">
+      </div>
+    </div>
+    <div id="notes" class="scroll"></div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>⭐ Favorite notes</h2></div>
+    <div id="favs" class="scroll"></div>
+  </section>
+
+  <section class="card">
+    <h2>Every day</h2>
+    <div id="table" class="scroll"></div>
+  </section>
+
+  <section class="card">
+    <h2>Your data</h2>
+    <p class="muted" style="margin-top:0">Export saves everything from this site in one file named with today's date and time. Import restores it. The extra chronometer on the timer page is not part of it.</p>
+    <div class="tools" id="tools"></div>
+    <div class="rx" id="rangeExp"></div>
+    <h3 style="margin:18px 0 6px;font-size:15px">Spreadsheet files (CSV)</h3>
+    <p class="muted" style="margin:0 0 10px">Comma separated, durations in seconds, ready for Google Sheets or Excel.</p>
+    <div class="tools" id="csvTools"></div>
+    <h3 style="margin:18px 0 6px;font-size:15px">Daily backup</h3>
+    <label class="switch"><input id="autoBk" type="checkbox"><span>Download a backup file by itself the first time the timer page opens each day</span></label>
+    <p class="muted" id="bkInfo" style="margin:8px 0 0"></p>
+  </section>
+</div>
+
+<dialog id="olDlg">
+  <form method="dialog">
+    <h2 id="olTitle">Outreach</h2>
+    <input id="olInput" type="text" maxlength="200" placeholder="Name or link" autocomplete="off" style="width:100%">
+    <textarea id="olNote" rows="3" maxlength="1000" placeholder="Note (optional)" style="width:100%;margin-top:8px;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;resize:vertical"></textarea>
+    <p class="hint">Save with empty text to remove the name or the note.</p>
+    <div class="drow"><button class="ghost" id="olDel" type="button" title="Remove this outreach (and its +1)">Delete</button><button class="primary" value="save">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="prDlg">
+  <form method="dialog">
+    <h2 id="prTitle">Rename project</h2>
+    <input id="prInput" type="text" maxlength="60" autocomplete="off" style="width:100%">
+    <p class="hint">Renames it on every past run. If the new name already exists, the two are merged.</p>
+    <div class="drow"><button class="primary" value="save">Rename</button></div>
+  </form>
+</dialog>
+
+<dialog id="ocDlg">
+  <form method="dialog">
+    <h2 id="ocTitle">Outreaches</h2>
+    <input id="ocInput" type="number" min="0" max="9999" inputmode="numeric" autofocus>
+    <p class="muted" style="margin:8px 0 0">Replaces that day's total. Your real click times stay saved.</p>
+    <div class="drow"><button class="primary" value="save">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="noteDlg">
+  <form method="dialog">
+    <h2 id="noteTitle">Note</h2>
+    <textarea id="noteInput" rows="1" maxlength="1000" placeholder="Write a note" autofocus></textarea>
+    <p class="hint">Enter saves · Shift+Enter for a new line · each line gets its time.</p>
+    <div id="projRow" style="margin-top:10px"><input id="projInput" list="projList" maxlength="60" placeholder="Project (optional)" autocomplete="off" style="width:100%"><datalist id="projList"></datalist></div>
+    <div class="drow"><button class="ghost" id="noteFav" type="button" aria-pressed="false">☆ Favorite</button><button class="ghost" id="noteDel" type="button">Delete note</button><button class="primary" id="noteSave" value="save">Save</button></div>
+  </form>
+</dialog>
+
+<a id="runpop" class="runpop" href="index.html" title="Go to the timers"></a>
+
+<script src="app.js"></script>
+<script src="help.js"></script>
+<script src="alarms.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ACTS = TSA.ACTS, META = TSA.META, dur = TSA.fmtDur;
+  TSA.boot(Date.now(), {});
+  TSA.initTheme($('themeBtn'));
+  TSAHelp.init('dash');
+  TSAAlarms.init();
+  TSA.mountDataTools($('tools'), render);
+  TSA.mountCsvTools($('csvTools'));
+  if ($('rangeExp')) TSA.mountRangeExport($('rangeExp'));
+  /* range for the whole dashboard (kept between visits) */
+  (function () {
+    var KEY = 'tsa_dash_range', f = $('rgFrom'), t = $('rgTo');
+    var apply = function () {
+      var r = TSA.setRange(f.value, t.value);
+      try { if (r) localStorage.setItem(KEY, JSON.stringify(r)); else localStorage.removeItem(KEY); } catch (e) {}
+      $('rgInfo').textContent = r ? 'Showing ' + r.from + (r.from === r.to ? '' : ' to ' + r.to) + ' only' : 'Showing all time';
+      render();
+    };
+    try { var o = JSON.parse(localStorage.getItem(KEY)); if (o && o.from && o.to) { f.value = o.from; t.value = o.to; } } catch (e) {}
+    f.addEventListener('change', apply); t.addEventListener('change', apply);
+    $('dashRange').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-rg]'); if (!b) return;
+      var n = +b.dataset.rg;
+      if (!n) { f.value = ''; t.value = ''; } else { t.value = TSA.dayKey(Date.now()); f.value = TSA.addDays(t.value, -(n - 1)); }
+      apply();
+    });
+    if (f.value && t.value) apply(); else $('rgInfo').textContent = 'Showing all time';
+  })();
+  $('autoBk').addEventListener('change', function () { TSA.setAutoBackup($('autoBk').checked); render(); });
+  var monthOffset = 0;
+
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmtDay(k, long) {
+    return TSA.keyToDate(k).toLocaleDateString('en-US', long ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
+  }
+  function hms(sec) { return TSA.pad(Math.floor(sec / 3600)) + ':' + TSA.pad(Math.floor(sec % 3600 / 60)) + ':' + TSA.pad(sec % 60); }
+  function clock(ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
+  var f1 = function (n) { return (Math.round(n * 10) / 10).toString(); };
+  var dash = function (sec) { return sec >= 1 ? dur(sec) : '–'; };
+  var zeroT = function () { var o = {}; ACTS.forEach(function (a) { o[a] = 0; }); return o; };
+  function chatLinks(ms) {
+    return TSA.chatsForClick(ms).map(function (c, i, all) {
+      return ' <a class="chatlink" href="' + esc(c.url) + '" target="_blank" rel="noopener" title="' + esc(c.title || c.url) + '">' + (TSA.KIND_EMOJI[c.kind] || '💬') + ' ' + esc((c.title || '').slice(0, 24) || 'Link') + '</a>';
+    }).join('');
+  }
+  function linkify(h) { return h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>'); }
+  function ptag(p) { return p ? '<span class="ptag">' + esc(p) + '</span>' : ''; }
+  function dot(a) { return '<i class="dotc" style="--c:var(' + META[a].color + ')"></i>'; }
+  function lastDays(todayK, n) {
+    var out = [];
+    for (var i = n - 1; i >= 0; i--) out.push(TSA.addDays(todayK, -i));
+    return out;
+  }
+  function statCard(c) {
+    return '<div class="stat"><div class="k">' + c[0] + '</div><div class="v">' + c[1] + '</div><div class="s">' + esc(c[2]) + '</div></div>';
+  }
+
+  function barsSvg(vals, labels, opts) {
+    var W = 720, H = 220, pl = 28, pr = 6, pt = 18, pb = 28, n = vals.length;
+    var max = Math.max.apply(null, vals.concat([1, opts.goal || 0]));
+    var iw = W - pl - pr, ih = H - pt - pb, step = iw / n, bw = Math.max(2, step * 0.68);
+    var every = Math.ceil(n / (opts.maxLabels || 10)), s = '';
+    s += '<line class="axis" x1="' + pl + '" y1="' + (H - pb) + '" x2="' + (W - pr) + '" y2="' + (H - pb) + '"/>';
+    s += '<text class="lbl" x="' + (pl - 6) + '" y="' + (pt + 4) + '" text-anchor="end">' + max + '</text>';
+    s += '<text class="lbl" x="' + (pl - 6) + '" y="' + (H - pb + 4) + '" text-anchor="end">0</text>';
+    vals.forEach(function (v, i) {
+      var h = v / max * ih, x = pl + i * step + (step - bw) / 2, y = H - pb - h;
+      s += '<rect class="bar' + (v === 0 ? ' zero' : '') + (opts.cls ? ' ' + opts.cls : '') + '" x="' + x + '" y="' + (v === 0 ? H - pb - 2 : y) + '" width="' + bw + '" height="' + (v === 0 ? 2 : h) + '" rx="3"><title>' + esc(labels[i].tip) + ': ' + v + '</title></rect>';
+      if (opts.showVals && v > 0) s += '<text class="val" x="' + (x + bw / 2) + '" y="' + (y - 4) + '" text-anchor="middle">' + v + '</text>';
+      if (i % every === 0) s += '<text class="lbl" x="' + (x + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle">' + esc(labels[i].short) + '</text>';
+    });
+    if (opts.goal) {
+      var gy = H - pb - opts.goal / max * ih;
+      s += '<line class="goal" x1="' + pl + '" y1="' + gy + '" x2="' + (W - pr) + '" y2="' + gy + '"><title>Goal: ' + opts.goal + '</title></line>';
+      s += '<text class="lbl" x="' + (W - pr) + '" y="' + (gy - 4) + '" text-anchor="end">goal ' + opts.goal + '</text>';
+    }
+    return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.aria) + '">' + s + '</svg>';
+  }
+
+  function stackedSvg(rows) {
+    var W = 720, H = 250, pl = 38, pr = 6, pt = 14, pb = 28, n = rows.length, maxH = 0.5;
+    rows.forEach(function (r) { if (r.total / 3600 > maxH) maxH = r.total / 3600; });
+    var max = Math.ceil(maxH * 2) / 2, iw = W - pl - pr, ih = H - pt - pb, step = iw / n, bw = Math.max(2, step * 0.68);
+    var every = Math.ceil(n / 10), s = '';
+    [max / 2, max].forEach(function (v) {
+      var y = H - pb - v / max * ih;
+      s += '<line class="grid" x1="' + pl + '" y1="' + y + '" x2="' + (W - pr) + '" y2="' + y + '"/>';
+      s += '<text class="lbl" x="' + (pl - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + (v % 1 ? v.toFixed(1) : v) + 'h</text>';
+    });
+    s += '<line class="axis" x1="' + pl + '" y1="' + (H - pb) + '" x2="' + (W - pr) + '" y2="' + (H - pb) + '"/>';
+    s += '<text class="lbl" x="' + (pl - 6) + '" y="' + (H - pb + 4) + '" text-anchor="end">0</text>';
+    rows.forEach(function (r, i) {
+      var x = pl + i * step + (step - bw) / 2, y = H - pb;
+      ACTS.forEach(function (a) {
+        var h = r.t[a] / 3600 / max * ih;
+        if (h < 0.4) return;
+        y -= h;
+        s += '<rect class="seg" x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" style="fill:var(' + META[a].color + ')"><title>' +
+          esc(r.tip + ' · ' + META[a].label + ' ' + dur(r.t[a])) + '</title></rect>';
+      });
+      if (i % every === 0) s += '<text class="lbl" x="' + (x + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle">' + esc(r.short) + '</text>';
+    });
+    return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Time per activity for each day">' + s + '</svg>';
+  }
+
+  /* a run can take a note unless it is the stale 'paused' tail of a page that vanished */
+  function canEdit(act, start, live) {
+    if (!live) return true;
+    var S = TSA.get(); return S.active === act && S.activeSince === start;
+  }
+  var setNoteText = TSA.noteBox($('noteInput'), $('noteSave'));
+  /* Long notes: 2 lines + fade + 'more…'. `key` remembers which ones you opened across refreshes. */
+  var openNotes = {};
+  function noteHtml(text, key) {
+    return '<div class="nwrap' + (openNotes[key] ? ' open' : '') + '" data-k="' + esc(key) + '"><div class="nclamp">' + esc(text) + '</div><button type="button" class="nmore">' + (openNotes[key] ? 'less' : 'more…') + '</button></div>';
+  }
+  function fitNotes(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('.nwrap'), function (w) {
+      var c = w.firstChild, was = w.classList.contains('open');
+      w.classList.remove('open');
+      var long = c.scrollHeight > c.clientHeight + 1;
+      w.classList.toggle('more', long || was);
+      w.classList.toggle('open', was && long);
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var m = e.target.closest && e.target.closest('.nmore'); if (!m) return;
+    var w = m.parentNode, k = w.getAttribute('data-k');
+    openNotes[k] = !openNotes[k]; w.classList.toggle('open', !!openNotes[k]); m.textContent = openNotes[k] ? 'less' : 'more…';
+  });
+  function openNote(act, start, end, live, note, project) {
+    var when = live ? 'running since ' + clock(start) : fmtDay(TSA.dayKey(start), true) + ', ' + clock(start) + '–' + clock(end);
+    $('noteTitle').textContent = META[act].icon + ' ' + META[act].label + ' · ' + when;
+    setNoteText(note || '');
+    var isProj = TSA.NOTE_ACTS.indexOf(act) >= 0;
+    $('projRow').hidden = !isProj;
+    $('projList').innerHTML = TSA.projectList().map(function (p) { return '<option value="' + esc(p) + '"></option>'; }).join('');
+    $('projInput').value = isProj ? (project || '') : '';
+    $('noteDel').hidden = !note;
+    paintFav(TSA.isFav(act, start));
+    $('noteDlg').returnValue = '';
+    $('noteDlg').dataset.act = act; $('noteDlg').dataset.start = start;
+    $('noteDlg').showModal();
+    $('noteInput').focus(); $('noteInput').setSelectionRange($('noteInput').value.length, $('noteInput').value.length);   // caret at the end, so typing adds to the note
+  }
+  $('noteDel').addEventListener('click', function () { $('noteDlg').close('delete'); });
+  function paintFav(on) { var b = $('noteFav'); b.textContent = (on ? '⭐ Favorite' : '☆ Favorite'); b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  $('noteFav').addEventListener('click', function () {
+    var d = $('noteDlg'), on = !TSA.isFav(d.dataset.act, +d.dataset.start);
+    TSA.setFav(d.dataset.act, +d.dataset.start, on); paintFav(on); render();
+  });
+  /* click outside the note box = save what is written and close (empty text: just close) */
+  $('noteDlg').addEventListener('mousedown', function (e) {
+    if (e.target !== this) return;
+    var r = this.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    this.close($('noteInput').value.trim() ? 'save' : '');
+  });
+  $('noteDlg').addEventListener('close', function () {
+    var v = this.returnValue;
+    if (v === 'save') TSA.setNoteAt(this.dataset.act, +this.dataset.start, $('noteInput').value, $('projRow').hidden ? undefined : $('projInput').value);
+    else if (v === 'delete') TSA.setNoteAt(this.dataset.act, +this.dataset.start, '', $('projRow').hidden ? undefined : $('projInput').value);
+    else return;
+    render();
+  });
+  $('olDel').addEventListener('click', function () {
+    if (!confirm('Delete this outreach? Its +1 is also removed from the outreach counts.')) return;
+    $('olDlg').close('deleted');
+  });
+  $('olDlg').addEventListener('close', function () {
+    if (this.returnValue === 'deleted') { TSA.outreachRemoveClick(this.dataset.ms); render(); return; }
+    if (this.returnValue !== 'save') return;
+    TSA.setOutreachName(this.dataset.ms, $('olInput').value); TSA.setOutreachNote(this.dataset.ms, $('olNote').value); render();
+  });
+  $('prDlg').addEventListener('close', function () {
+    if (this.returnValue !== 'save') return;
+    TSA.renameProject(this.dataset.from, $('prInput').value); render();
+  });
+  $('ocDlg').addEventListener('close', function () {
+    if (this.returnValue !== 'save') return;
+    TSA.setOutreachDay(this.dataset.day, $('ocInput').value); render();
+  });
+  document.addEventListener('click', function (e) {
+    var sb = e.target.closest && e.target.closest('[data-fav]');
+    if (sb) { TSA.setFav(sb.dataset.act, +sb.dataset.start, !TSA.isFav(sb.dataset.act, +sb.dataset.start)); render(); return; }
+    var db = e.target.closest && e.target.closest('[data-ol-del]');
+    if (db) { if (confirm('Delete this empty outreach? Its +1 is also removed from the outreach counts.')) { TSA.outreachRemoveClick(+db.dataset.olDel); render(); } return; }
+    var lb = e.target.closest && e.target.closest('[data-ol]');
+    if (lb) {
+      var ms = +lb.dataset.ol, cur = TSA.outreachLog().filter(function (o) { return o.ms === ms; })[0];
+      $('olTitle').textContent = 'Outreach on ' + fmtDay(TSA.dayKey(ms), true) + ', ' + clock(ms);
+      $('olInput').value = cur ? cur.name : ''; $('olNote').value = cur ? cur.note : ''; $('olDlg').dataset.ms = ms; $('olDlg').returnValue = ''; $('olDlg').showModal(); $('olInput').select(); return;
+    }
+    var pb = e.target.closest && e.target.closest('[data-pr]');
+    if (pb) { $('prTitle').textContent = 'Rename “' + pb.dataset.pr + '”'; $('prInput').value = pb.dataset.pr; $('prDlg').dataset.from = pb.dataset.pr; $('prDlg').returnValue = ''; $('prDlg').showModal(); $('prInput').select(); return; }
+    var ob = e.target.closest && e.target.closest('[data-oc-edit]');
+    if (ob) {
+      $('ocTitle').textContent = 'Outreaches on ' + fmtDay(ob.dataset.day, true);
+      $('ocInput').value = ob.dataset.n; $('ocDlg').dataset.day = ob.dataset.day; $('ocDlg').returnValue = '';
+      $('ocDlg').showModal(); $('ocInput').select(); return;
+    }
+    var b = e.target.closest && e.target.closest('[data-edit]'); if (!b) return;
+    var act = b.dataset.act, start = +b.dataset.start, S = TSA.get(), live = S.active === act && S.activeSince === start, note = '', end = null, project = '';
+    if (live) { note = S.liveNote || ''; project = S.liveProject || ''; }
+    else { var g = S.segments.find(function (x) { return x.act === act && x.start === start; }); if (!g) return; note = g.note || ''; project = g.project || ''; end = g.end; }
+    openNote(act, start, end, live, note, project);
+  });
+
+  function renderPop() {
+    var S = TSA.get(), now = Date.now(), m = META[S.active], el = $('runpop'), t;
+    if (S.active === 'work' && S.timer.mode === 'running') t = 'time left ' + hms(Math.max(0, Math.ceil((S.timer.endAt - now) / 1000)));
+    else t = hms(Math.max(0, Math.floor((now - S.activeSince) / 1000)));
+    el.style.setProperty('--c', 'var(' + m.color + ')');
+    if (!el.firstChild || el.dataset.act !== S.active) {
+      el.dataset.act = S.active;
+      el.innerHTML = '<span class="ri"></span><strong class="rl"></strong> · <b class="rt"></b>';
+      el.querySelector('.ri').textContent = m.icon + ' '; el.querySelector('.rl').textContent = m.label;
+    }
+    el.querySelector('.rt').textContent = t;   // only the text changes, so a click on the pill is never lost
+  }
+  $('runpop').addEventListener('click', function (e) {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;   // middle / Ctrl+click keep their normal meaning
+    e.preventDefault(); location.href = 'index.html';
+  });
+  var tlDay = null, tlSel = null;
+  function renderTimeline() {
+    var now = Date.now(), todayK = TSA.dayKey(now);
+    if (!tlDay) tlDay = todayK;
+    var blocks = TSA.timeline(tlDay, now);
+    $('tlDay').textContent = tlDay === todayK ? 'Today' : fmtDay(tlDay, true);
+    $('tlNext').disabled = tlDay >= todayK;
+    if (!blocks.length) { $('tl').innerHTML = '<div class="empty-msg">Nothing tracked on this day.</div>'; return; }
+    var t0 = blocks[0].start, t1 = blocks[blocks.length - 1].end, span = Math.max(1, t1 - t0);
+    var bar = blocks.map(function (b, i) {
+      return '<span tabindex="0" class="' + (b.note ? 'hasnote' : '') + '" data-i="' + i + '" style="flex:' + (b.end - b.start) + ' 1 0;background:var(' + META[b.act].color + ')" title="' +
+        esc(META[b.act].label + ' · ' + clock(b.start) + '–' + clock(b.end) + ' · ' + dur(Math.round((b.end - b.start) / 1000))) + '"></span>';
+    }).join('');
+    $('tl').innerHTML = '<div class="tl" role="img" aria-label="Timeline of the day">' + bar + '</div><div class="tl-ends"><span>' + clock(t0) + '</span><span>' +
+      (tlDay === todayK ? 'now ' : '') + clock(t1) + '</span></div><div class="tl-tip" id="tlTip"><span class="muted">Tap a block for details.</span></div>';
+    var tip = $('tlTip');
+    var showBlock = function (b) {
+      tip.innerHTML = dot(b.act) + META[b.act].icon + ' <strong>' + META[b.act].label + '</strong> · ' + clock(b.start) + '–' + clock(b.end) + ' · ' +
+        dur(Math.round((b.end - b.start) / 1000)) + (b.project ? ' ' + ptag(b.project) : '') + (b.note ? noteHtml(b.note, 't:' + b.act + ':' + b.orig) : '') +
+        (canEdit(b.act, b.orig, b.live) ? ' <button type="button" class="linkbtn" data-edit data-act="' + b.act + '" data-start="' + b.orig + '">' + (b.note ? 'Edit note' : 'Add note') + '</button>' : '');
+      fitNotes(tip);
+    };
+    var show = function (e) {
+      var i = e.target.getAttribute && e.target.getAttribute('data-i'); if (i == null) return;
+      tlSel = blocks[+i].start; showBlock(blocks[+i]);   // remembered across refreshes
+    };
+    if (tlSel != null) blocks.forEach(function (b) { if (b.start === tlSel) showBlock(b); });   // keep the chosen block after a refresh
+    fitNotes($('tl'));
+    var barEl = $('tl').firstChild;
+    barEl.addEventListener('mouseover', show); barEl.addEventListener('click', show); barEl.addEventListener('focusin', show);
+  }
+
+  function renderNow() {
+    renderPop();
+    var S = TSA.get(), m = META[S.active];
+    $('now').innerHTML = '<span>Now: ' + dot(S.active) + m.icon + ' <strong>' + m.label + '</strong> is running since ' + clock(S.activeSince) +
+      '. Timers keep running on this page.</span> <a href="index.html" style="margin-left:auto">Go to the timers</a>';
+  }
+
+  function render() {
+    var A = TSA.analyze();
+    renderNow();
+    renderTimeline();
+
+    /* score cards */
+    var today = A.per[A.todayK];
+    $('stats').innerHTML = [
+      ['Total points', A.points, A.trackedDays + ' days tracked'],
+      ['Today', today ? today.points : 0, 'points'],
+      ['Best day', A.best ? A.best.points : '–', A.best ? fmtDay(A.best.day, true) : ''],
+      ['Daily average', f1(A.avgPerDay), 'points per tracked day'],
+      ['Streak', A.streak.current + (A.streak.current === 1 ? ' day' : ' days'), 'longest: ' + A.streak.longest]
+    ].map(statCard).join('');
+
+    /* per-activity totals */
+    $('acts').innerHTML = '<table><thead><tr><th>Activity</th><th>Today</th><th>This week</th><th>Total</th><th>Avg / day</th><th>Best day</th><th>Sessions</th><th>Avg session</th></tr></thead><tbody>' +
+      ACTS.map(function (a) {
+        var p = A.perAct[a];
+        return '<tr><td>' + dot(a) + META[a].icon + ' ' + META[a].label + '</td><td>' + dash(p.todaySec) + '</td><td>' + dash(p.weekSec) + '</td><td>' + dash(p.totalSec) +
+          '</td><td>' + dash(p.avgDaySec) + '</td><td>' + (p.best ? dur(p.best.sec) + ' · ' + fmtDay(p.best.day) : '–') + '</td><td>' + p.count + '</td><td>' + dash(p.avgSessionSec) + '</td></tr>';
+      }).join('') + '</tbody></table><p class="muted" style="margin:10px 0 0">Weeks start on Sunday (this week began ' + fmtDay(A.weekStart) + ').</p>';
+
+    /* score per day */
+    var r = $('range').value, n;
+    if (r === 'all') {
+      var oldest = A.days.length ? A.days[A.days.length - 1].day : A.todayK, c = 1, k = oldest;
+      while (k < A.todayK && c < 3650) { k = TSA.addDays(k, 1); c++; }
+      n = Math.max(c, 7);
+    } else n = +r;
+    var keys = lastDays(A.todayK, n);
+    var vals = keys.map(function (key) { return A.per[key] ? A.per[key].points : 0; });
+    var labels = keys.map(function (key) { return { short: fmtDay(key), tip: fmtDay(key, true) }; });
+    $('bars').innerHTML = A.points === 0 ? '<div class="empty-msg">No finished work rounds yet. Finish one and it will show up here.</div>'
+      : barsSvg(vals, labels, { showVals: n <= 31, aria: 'Points per day', maxLabels: 10 });
+
+    /* calendar */
+    var base = TSA.keyToDate(A.todayK);
+    var first = new Date(base.getFullYear(), base.getMonth() + monthOffset, 1);
+    var y = first.getFullYear(), m = first.getMonth(), dim = new Date(y, m + 1, 0).getDate();
+    $('calTitle').textContent = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    var maxP = 1;
+    for (var dd = 1; dd <= dim; dd++) { var dk = y + '-' + TSA.pad(m + 1) + '-' + TSA.pad(dd); if (A.per[dk] && A.per[dk].points > maxP) maxP = A.per[dk].points; }
+    var html = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (w) { return '<div class="dow">' + w + '</div>'; }).join('');
+    for (var e = 0; e < first.getDay(); e++) html += '<div class="cell empty"></div>';
+    for (var day = 1; day <= dim; day++) {
+      var kk = y + '-' + TSA.pad(m + 1) + '-' + TSA.pad(day), p = A.per[kk] ? A.per[kk].points : 0;
+      var cls = 'cell' + (kk > A.todayK ? ' future' : '') + (kk === A.todayK ? ' today' : ''), st = '';
+      if (p > 0) { var pct = 18 + Math.round(p / maxP * 77); st = ' style="background:color-mix(in srgb, var(--accent) ' + pct + '%, var(--cell))"'; if (pct > 55) cls += ' hot'; }
+      html += '<div class="' + cls + '"' + st + ' title="' + fmtDay(kk, true) + ': ' + p + ' points"><span>' + day + '</span><b>' + (p || '') + '</b></div>';
+    }
+    $('cal').innerHTML = html;
+
+    /* where each day went */
+    $('legend').innerHTML = ACTS.map(function (a) { return '<span><i style="background:var(' + META[a].color + ')"></i>' + META[a].label + '</span>'; }).join('');
+    var sk = lastDays(A.todayK, +$('stackRange').value), any = false;
+    var rows = sk.map(function (key) {
+      var d = A.per[key];
+      if (d && d.total > 0) any = true;
+      return { short: fmtDay(key), tip: fmtDay(key, true), t: d ? d.t : zeroT(), total: d ? d.total : 0 };
+    });
+    $('stack').innerHTML = any ? stackedSvg(rows) : '<div class="empty-msg">No tracked time yet.</div>';
+
+    /* share of the day */
+    var sr = $('shareRange').value, sum = zeroT(), grand = 0;
+    var shareKeys = sr === 'today' ? [A.todayK] : sr === '7' ? lastDays(A.todayK, 7) : Object.keys(A.per);
+    shareKeys.forEach(function (key) { if (A.per[key]) ACTS.forEach(function (a) { sum[a] += A.per[key].t[a]; }); });
+    ACTS.forEach(function (a) { grand += sum[a]; });
+    $('share').innerHTML = grand < 1 ? '<div class="empty-msg">Nothing tracked in this range yet.</div>' :
+      '<div class="share" role="img" aria-label="Share of tracked time per activity">' + ACTS.map(function (a) {
+        return '<span style="width:' + (sum[a] / grand * 100).toFixed(2) + '%;background:var(' + META[a].color + ')" title="' + META[a].label + ' ' + dur(sum[a]) + '"></span>';
+      }).join('') + '</div><div class="shl">' + ACTS.map(function (a) {
+        return '<div>' + dot(a) + META[a].label + '<small>' + Math.round(sum[a] / grand * 100) + '%</small><b>' + dash(sum[a]) + '</b></div>';
+      }).join('') + '</div>';
+
+    /* outreach */
+    var O = A.outreach;
+    $('ocStats').innerHTML = [
+      ['Today', O.today + ' / ' + O.goal, O.today >= O.goal ? 'goal reached' : (O.goal - O.today) + ' to go'],
+      ['This week', O.week, 'since ' + fmtDay(A.weekStart)],
+      ['Total', O.total, O.trackedDays + ' days tracked'],
+      ['Daily average', f1(O.avgPerDay), 'per tracked day'],
+      ['Best day', O.best ? O.best.count : '–', O.best ? fmtDay(O.best.day, true) : ''],
+      ['Goal met', O.goalMetDays + ' of ' + O.trackedDays, 'days at ' + O.goal + ' or more']
+    ].map(statCard).join('');
+    var on = +$('ocRange').value, okeys = lastDays(A.todayK, on);
+    var ovals = okeys.map(function (key) { return A.per[key] ? A.per[key].outreach : 0; });
+    var olabels = okeys.map(function (key) { return { short: fmtDay(key), tip: fmtDay(key, true) }; });
+    $('ocBars').innerHTML = O.total === 0 ? '<div class="empty-msg">No outreaches counted yet. Press +1 on the timer page.</div>'
+      : barsSvg(ovals, olabels, { showVals: on <= 31, cls: 'out', goal: O.goal, aria: 'Outreaches per day', maxLabels: 10 });
+
+    /* hours */
+    var hv = A.byHour.map(function (h) { return h.points; });
+    var hl = A.byHour.map(function (h) { return { short: String(h.hour), tip: h.hour + ':00' }; });
+    $('hours').innerHTML = A.points === 0 ? '<div class="empty-msg">Nothing yet.</div>' : barsSvg(hv, hl, { showVals: false, aria: 'Work rounds by hour of day', maxLabels: 8 });
+    $('ocHours').innerHTML = O.total === 0 ? '<div class="empty-msg">Nothing yet.</div>' : barsSvg(O.byHour, hl, { showVals: false, cls: 'out', aria: 'Outreaches by hour of day', maxLabels: 8 });
+
+    /* sessions of one activity */
+    var sel = $('segAct');
+    if (!sel.options.length) {
+      sel.innerHTML = '<option value="all">All timers</option>' + ACTS.map(function (a) { return '<option value="' + a + '">' + META[a].icon + ' ' + META[a].label + '</option>'; }).join('');
+      sel.value = 'all';
+    }
+    var act = sel.value, isAll = act === 'all', list, more;
+    if (isAll) {
+      list = [];
+      ACTS.forEach(function (a) { A.segs[a].forEach(function (g) { list.push({ act: a, start: g.start, end: g.end, sec: g.sec, note: g.note, project: g.project, live: g.live }); }); });
+      list.sort(function (x, y) { return y.start - x.start; });
+    } else list = A.segs[act].map(function (g) { return { act: act, start: g.start, end: g.end, sec: g.sec, note: g.note, project: g.project, live: g.live }; });
+    more = list.length > 300;
+    $('segs').innerHTML = list.length
+      ? '<table><thead><tr><th>Date</th><th>Start</th>' + (isAll ? '<th>Timer</th>' : '') + '<th>Duration</th><th>Project</th><th>Note</th></tr></thead><tbody>' +
+        list.slice(0, 300).map(function (g) {
+          return '<tr><td>' + fmtDay(TSA.dayKey(g.start), true) + '</td><td>' + clock(g.start) + '</td>' +
+            (isAll ? '<td>' + dot(g.act) + META[g.act].icon + ' ' + META[g.act].label + '</td>' : '') +
+            '<td>' + dur(g.sec) + (g.live ? ' · running' : '') + '</td>' +
+            '<td>' + (ptag(g.project) || '–') + '</td>' +
+            '<td class="wrapt">' + (g.note ? noteHtml(g.note, 's:' + g.act + ':' + g.start) : '–') + ' ' + (g.note ? '<button type="button" class="linkbtn star' + (TSA.isFav(g.act, g.start) ? ' on' : '') + '" data-fav data-act="' + g.act + '" data-start="' + g.start + '" title="Favorite">' + (TSA.isFav(g.act, g.start) ? '⭐' : '☆') + '</button>' : '') + (canEdit(g.act, g.start, g.live) ? '<button type="button" class="linkbtn" data-edit data-act="' + g.act + '" data-start="' + g.start + '">' + (g.note ? 'Edit' : 'Add') + '</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table>' + (more ? '<p class="muted">Showing the latest 300 of ' + list.length + '.</p>' : '')
+      : '<div class="empty-msg">No ' + (isAll ? '' : META[act].label.toLowerCase() + ' ') + 'sessions yet.</div>';
+
+    /* goals */
+    var GA = Object.keys(A.goals);
+    $('goalsCard').hidden = !GA.length;
+    $('goals').innerHTML = TSA.ACTS.filter(function (a) { return A.goals[a]; }).map(function (a) {
+      var g = A.goals[a], max = g.kind === 'max', ok = max ? g.todaySec <= g.target : g.todaySec >= g.target;
+      return '<div class="stat"><div class="k">' + META[a].icon + ' ' + META[a].label + (max ? ' · max' : ' · goal') + ' ' + dur(g.target) + '</div><div class="v">' + dur(g.todaySec) + '</div>' +
+        '<div class="s">' + (max ? (ok ? 'under the limit today' : 'over the limit today') : (ok ? 'goal reached today ✓' : dur(g.target - g.todaySec) + ' to go')) + '</div>' +
+        '<div class="s">' + g.metDays + ' of ' + g.trackedDays + ' days ' + (max ? 'under' : 'met') + ' · streak ' + g.streak + '</div></div>';
+    }).join('');
+    $('autoBk').checked = TSA.get().settings.autoBackup;
+    var lb = TSA.get().lastBackup;
+    $('bkInfo').textContent = lb ? 'Last automatic backup: ' + fmtDay(TSA.dayKey(lb), true) + ', ' + clock(lb) + '. If your browser asks where to save it or blocks it, keep using "Export all data" too.' : 'No automatic backup yet. If your browser asks where to save files or blocks automatic downloads, keep using "Export all data".';
+
+    /* daily ask */
+    var ast = TSA.askStats(Date.now()), alog = TSA.askLog();
+    $('askCard').innerHTML = '<div class="askstats"><b>🔥 ' + ast.streak + '</b> day streak (best ' + ast.best + ') · <b>' + ast.week + '</b> this week · <b>' + ast.total + '</b> total · <b>' + ast.replies + '</b> replies' + (ast.sentToday ? ' · sent today ✓' : ' · not sent today') + '</div>' +
+      (alog.length ? alog.slice(0, 15).map(function (l) {
+        return '<div class="nrow"><span class="nt">' + fmtDay(TSA.dayKey(l.ms), true) + ' · ' + clock(l.ms) + '</span><span>🎯 Ask</span><span class="nx">' + esc(l.name) + (l.replied ? ' · <b>replied</b>' : '') + (l.learned ? '<div class="onote">💡 ' + esc(l.learned) + '</div>' : '') + '</span></div>';
+      }).join('') : '<div class="empty-msg">No messages logged yet. Use 🎯 Daily ask on the timer page.</div>');
+
+    /* outreach log */
+    var olq = $('olQ').value.trim().toLowerCase();
+    var linked = {}; TSA.get().outreach.follow.concat(TSA.get().outreach.todo || []).forEach(function (x) { if (x.ms) linked[x.ms] = 1; });
+    var blanks = TSA.outreachLog().filter(function (o) { return !o.name && !o.note && !linked[o.ms]; });
+    var ob = $('olBlank'); ob.hidden = !blanks.length; ob.textContent = 'Delete ' + blanks.length + ' empty'; ob.dataset.n = blanks.length;
+    var olist = TSA.outreachLog().filter(function (o) { return !olq || o.name.toLowerCase().indexOf(olq) >= 0 || o.note.toLowerCase().indexOf(olq) >= 0; });
+    $('ol').innerHTML = olist.length ? olist.slice(0, 300).map(function (o) {
+      return '<div class="nrow"><span class="nt">' + fmtDay(TSA.dayKey(o.ms), true) + ' · ' + clock(o.ms) + '</span><span>🤝 Outreach</span><span class="nx">' + (o.name ? linkify(esc(o.name)) : '<span class="muted">–</span>') + chatLinks(o.ms) + (o.note ? '<div class="onote">' + linkify(esc(o.note)) + '</div>' : '') +
+        '</span><button type="button" class="linkbtn" data-ol="' + o.ms + '">' + (o.name || o.note ? 'Edit' : 'Add name') + '</button>' + (!o.name && !o.note ? '<button type="button" class="linkbtn" data-ol-del="' + o.ms + '">Delete</button>' : '') + '</div>';
+    }).join('') + (olist.length > 300 ? '<p class="muted">Showing the newest 300 of ' + olist.length + '.</p>' : '')
+      : '<div class="empty-msg">' + (olq ? 'No names match.' : 'No outreaches counted yet.') + '</div>';
+
+    /* projects */
+    var pr = $('projRange').value, since = pr === 'all' ? null : TSA.addDays(A.todayK, -(+pr - 1));
+    var plist = TSA.projectTime(since), pmax = plist.length ? plist[0].sec : 1;
+    $('projects').innerHTML = plist.length ? plist.map(function (o) {
+      var name = o.project || '(no project)';
+      return '<div class="prow"><div class="pn">' + esc(name) + (o.project ? ' <button type="button" class="linkbtn" data-pr="' + esc(o.project) + '">Rename</button>' : '') + '</div>' +
+        '<div class="pbar" title="Work ' + dur(o.work) + ' · Workflow ' + dur(o.workflow) + '"><i style="width:' + Math.max(1, o.sec / pmax * 100).toFixed(1) + '%"></i></div><div class="pt">' + dur(o.sec) + '</div></div>';
+    }).join('') : '<div class="empty-msg">No Work or Workflow time in this range.</div>';
+
+    /* notes */
+    var nact = $('noteAct'), nq = $('noteQ').value.trim().toLowerCase();
+    if (!nact.options.length) nact.innerHTML = '<option value="">All timers</option>' + ACTS.map(function (a) { return '<option value="' + a + '">' + META[a].icon + ' ' + META[a].label + '</option>'; }).join('');
+    var all = TSA.allNotes().filter(function (n) { return (!nact.value || n.act === nact.value) && (!nq || n.note.toLowerCase().indexOf(nq) >= 0); });
+    $('notes').innerHTML = all.length ? all.slice(0, 300).map(function (n) {
+      var sec = Math.round((n.end - n.start) / 1000);
+      return '<div class="nrow"><span class="nt">' + fmtDay(TSA.dayKey(n.start), true) + ' · ' + clock(n.start) + '</span><span>' + dot(n.act) + META[n.act].icon + ' ' + META[n.act].label + ' · ' + dur(sec) + (n.live ? ' · running' : '') +
+        (n.project ? ' ' + ptag(n.project) : '') + '</span><span class="nx">' + noteHtml(n.note, 'n:' + n.act + ':' + n.start) + '</span><span class="nbtns"><button type="button" class="linkbtn star' + (TSA.isFav(n.act, n.start) ? ' on' : '') + '" data-fav data-act="' + n.act + '" data-start="' + n.start + '" title="Favorite">' + (TSA.isFav(n.act, n.start) ? '⭐' : '☆') + '</button><button type="button" class="linkbtn" data-edit data-act="' + n.act + '" data-start="' + n.start + '">Edit</button></span></div>';
+    }).join('') + (all.length > 300 ? '<p class="muted">Showing the newest 300 of ' + all.length + '.</p>' : '')
+      : '<div class="empty-msg">' + (nq || nact.value ? 'No notes match.' : 'No notes yet. Use the 📝 Note button on a timer card.') + '</div>';
+
+    var fl = TSA.favNotes();
+    $('favs').innerHTML = fl.length ? fl.map(function (n) {
+      var sec = Math.round((n.end - n.start) / 1000);
+      return '<div class="nrow"><span class="nt">' + fmtDay(TSA.dayKey(n.start), true) + ' · ' + clock(n.start) + '</span><span>' + dot(n.act) + META[n.act].icon + ' ' + META[n.act].label + ' · ' + dur(sec) + (n.project ? ' ' + ptag(n.project) : '') + '</span><span class="nx">' + noteHtml(n.note, 'f:' + n.act + ':' + n.start) + '</span>' +
+        '<span class="nbtns"><button type="button" class="linkbtn star on" data-fav data-act="' + n.act + '" data-start="' + n.start + '" title="Remove from favorites">⭐</button><button type="button" class="linkbtn" data-edit data-act="' + n.act + '" data-start="' + n.start + '">Edit</button></span></div>';
+    }).join('') : '<div class="empty-msg">No favorites yet. Click ☆ on a note, here or in the note popup.</div>';
+
+    fitNotes($('segs')); fitNotes($('notes')); fitNotes($('favs'));
+
+    /* every day */
+    $('table').innerHTML = A.days.length
+      ? '<table><thead><tr><th>Date</th><th>Points</th><th>Outreach</th>' + ACTS.map(function (a) { return '<th>' + META[a].label + '</th>'; }).join('') + '<th>First open</th></tr></thead><tbody>' +
+        A.days.map(function (d) {
+          return '<tr><td>' + fmtDay(d.day, true) + '</td><td><strong>' + d.points + '</strong></td><td>' + (d.outreach || '–') + (d.outreachEdited ? ' <span class="edited" title="edited by hand">✎</span>' : '') + ' <button type="button" class="linkbtn" data-oc-edit data-day="' + d.day + '" data-n="' + d.outreach + '">Edit</button></td>' +
+            ACTS.map(function (a) { return '<td>' + dash(d.t[a]) + '</td>'; }).join('') +
+            '<td>' + (d.firstOpen ? clock(d.firstOpen) : '–') + '</td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<div class="empty-msg">No days yet.</div>';
+  }
+
+  ['range', 'stackRange', 'shareRange', 'ocRange', 'segAct', 'noteAct', 'projRange'].forEach(function (id) { $(id).addEventListener('change', render); });
+  $('noteQ').addEventListener('input', render);
+  $('olQ').addEventListener('input', render);
+  $('olBlank').addEventListener('click', function () {
+    var n = +this.dataset.n; if (!n) return;
+    var S = TSA.get(), linked = {}; S.outreach.follow.concat(S.outreach.todo || []).forEach(function (x) { if (x.ms) linked[x.ms] = 1; });
+    if (!confirm('Delete ' + n + ' outreach' + (n === 1 ? '' : 'es') + ' with no name and no note? Their +1s are also removed from the outreach counts.')) return;
+    TSA.outreachLog().forEach(function (o) { if (!o.name && !o.note && !linked[o.ms]) TSA.outreachRemoveClick(o.ms); });
+    render();
+  });
+  $('tlPrev').addEventListener('click', function () { tlDay = TSA.addDays(tlDay || TSA.dayKey(Date.now()), -1); tlSel = null; renderTimeline(); });
+  $('tlNext').addEventListener('click', function () { tlDay = TSA.addDays(tlDay, 1); tlSel = null; renderTimeline(); });
+  $('prevM').addEventListener('click', function () { monthOffset--; render(); });
+  $('nextM').addEventListener('click', function () { monthOffset++; render(); });
+
+  var ticks = 0;
+  TSA.engine(function (kind) {
+    if (kind === 'tick') { renderNow(); if (++ticks % 20 === 0) render(); } else render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
