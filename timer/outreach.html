@@ -29,6 +29,13 @@
   </section>
 
   <section class="card">
+    <div class="head"><h2>Messages sent and received</h2></div>
+    <div id="msgCards" class="grid"></div>
+    <div class="tblwrap"><table class="otbl" id="msgTbl"></table></div>
+    <p class="muted" style="margin:10px 0 0">Sent = first outreach + follow-ups + your replies. Received = their replies (reaching Replied counts as the first). The table counts every “They replied, I replied back” exchange by the stage you were in and how many follow-ups you had sent in that stage, so you can see which stage and which follow-up gets answers.</p>
+  </section>
+
+  <section class="card">
     <div class="head"><h2>Funnel and conversion by source</h2></div>
     <div id="funnel"></div>
     <div class="tblwrap"><table class="otbl" id="srcTbl"></table></div>
@@ -122,6 +129,17 @@
         '<div class="lbtns">' + (lk ? '<a class="ghost chatlink" href="' + esc(lk) + '" target="_blank" rel="noopener">Open ↗</a>' : '') +
         '<a class="ghost chatlink" href="index.html?links=' + encodeURIComponent(l.url || l.name) + '">ℹ️ Info</a></div></div>';
     }).join('') : '<p class="muted">Nothing is due. Follow-ups are due 1 day after a stage starts, then every 2 days (A: up to 3, B: up to 5, C: up to 5).</p>';
+
+    /* messages sent / received */
+    var sent = 0, got = 0, byS = { A: [0, 0, 0, 0, 0], B: [0, 0, 0, 0, 0], C: [0, 0, 0, 0, 0] }, fuS = { A: 0, B: 0, C: 0 }, exS = { A: 0, B: 0, C: 0 };
+    P.leads.forEach(function (l) {
+      if (l.kind !== 'follow') return; var m = TSA.msgCounts({ log: l.logA, logB: l.logB, logC: l.logC, ex: l.ex, at: l.at }); sent += m.sent; got += m.got;
+      fuS.A += (l.logA || []).length; fuS.B += (l.logB || []).length; fuS.C += (l.logC || []).length;
+      (l.ex || []).forEach(function (e) { if (byS[e.s]) { byS[e.s][Math.min(4, e.n)]++; exS[e.s]++; } });
+    });
+    $('msgCards').innerHTML = card('Messages sent', sent, 'first outreach + follow-ups + replies') + card('Messages received', got, 'their replies') + card('Replies per message sent', sent ? pc(got / sent) : '–', 'received ÷ sent');
+    $('msgTbl').innerHTML = '<thead><tr><th>Stage</th><th>Follow-ups sent</th><th>Exchanges</th><th>After 0 follow-ups</th><th>After 1</th><th>After 2</th><th>After 3</th><th>After 4+</th></tr></thead><tbody>' +
+      ['A', 'B', 'C'].map(function (k) { return '<tr><td>' + { A: 'Initiated (A)', B: 'Engaged (B)', C: 'Pitched (C)' }[k] + '</td><td>' + fuS[k] + '</td><td>' + exS[k] + '</td>' + byS[k].map(function (n) { return '<td>' + n + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>';
 
     /* funnel visual + per source table */
     var steps = [['Initiated', T.init], ['Engaged', T.engaged], ['Pitched', T.pitched], ['Closed', T.closed]], top = Math.max(1, T.init);

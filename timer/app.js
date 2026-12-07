@@ -593,6 +593,7 @@
   /* next follow-up date: 1 day after the stage started (or after the last follow-up: 2 days), from midnight */
   function pipeDue(f) {
     var st = f.stage, L = stageLog(f, st), base = L.length ? L[L.length - 1] : stageStart(f, st) || f.started;
+    (f.ex || []).forEach(function (e) { if (e.s === st && e.t > base) base = e.t; });   // "they replied, I replied back" restarts the wait
     var gap = L.length || st === 'A' ? 2 : 1;   // every follow-up is 2 days after the previous one (stage A: the first one too)
     if (st === 'A' && f.ext !== false && L.length >= 4) gap = REVISIT_DAYS;   // revisits: 60 days after the last one (fine until day 90)
     var p = dayKey(base).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + gap);
@@ -630,6 +631,7 @@
     if (!Array.isArray(f.log)) f.log = [];
     if (!Array.isArray(f.logB)) f.logB = [];
     if (!Array.isArray(f.logC)) f.logC = [];
+    if (!Array.isArray(f.ex)) f.ex = [];
     if (f.source === undefined) f.source = guessSource(f.url);
     if (f.email === undefined) f.email = '';
     f.ni = !!f.ni;
@@ -680,7 +682,7 @@
       if (clo) { r.closed++; if (f.at.D) bump(f.at.D, 'closed'); if (f.at.C) gaps.CD.push((f.at.D - f.at.C) / 864e5); }
       if (f.ni) r.ni++;
       var h = new Date(f.started); hour[h.getHours()].n++; dow[h.getDay()].n++; if (eng) { hour[h.getHours()].e++; dow[h.getDay()].e++; }
-      leads.push({ id: f.id, kind: 'follow', stage: st, name: f.name, url: f.url, email: f.email || '', source: src, note: f.note || '', started: f.started, at: f.at, logA: f.log.slice(), logB: f.logB.slice(), logC: f.logC.slice(), ext: f.ext, ni: f.ni, status: f.status, due: f.status === 'active' && f.due <= now, nextDue: f.status === 'active' ? f.due : 0 });
+      leads.push({ id: f.id, kind: 'follow', stage: st, name: f.name, url: f.url, email: f.email || '', source: src, note: f.note || '', started: f.started, at: f.at, logA: f.log.slice(), logB: f.logB.slice(), logC: f.logC.slice(), ex: (f.ex || []).slice(), ext: f.ext, ni: f.ni, status: f.status, due: f.status === 'active' && f.due <= now, nextDue: f.status === 'active' ? f.due : 0 });
     });
     var list = srcs.map(function (n) { return mk(n); });
     var pct = function (a, b) { return b ? a / b : null; };
@@ -725,7 +727,7 @@
     now = now || Date.now();
     var key = leadKey(name, url);
     if (!key || S.outreach.follow.some(function (f) { return f.status === 'active' && leadKey(f.name, f.url) === key; })) return false;
-    var fo = { id: uid(), name: name || '', url: url || '', note: cleanNote(extra && extra.note), chats: (extra && Array.isArray(extra.chats) ? extra.chats.slice() : []), gmailQ: extra && extra.gmailQ != null ? extra.gmailQ : undefined, ms: (extra && +extra.ms) || 0, started: now, count: 0, due: 0, status: 'active', log: [], logB: [], logC: [], stage: 'A', at: {}, ni: false,
+    var fo = { id: uid(), name: name || '', url: url || '', note: cleanNote(extra && extra.note), chats: (extra && Array.isArray(extra.chats) ? extra.chats.slice() : []), gmailQ: extra && extra.gmailQ != null ? extra.gmailQ : undefined, ms: (extra && +extra.ms) || 0, started: now, count: 0, due: 0, status: 'active', log: [], logB: [], logC: [], ex: [], stage: 'A', at: {}, ni: false,
       source: String((extra && extra.source) || guessSource(url) || '').trim().slice(0, 40), email: String((extra && extra.email) || '').trim().slice(0, 200) };
     pipeFix(fo); S.outreach.follow.push(fo);
     save(); return true;
@@ -739,6 +741,19 @@
     if (!f || f.stage === 'D') return false;
     stageLog(f, f.stage).push(now);
     pipeFix(f); save(); return true;
+  }
+  /* "They replied, I replied back": one exchange, stamped with the stage and the follow-up count at that moment. Restarts the reminder. */
+  function pipeExchange(id, now) {
+    var f = pipeFind(id); if (!f || f.stage === 'D') return false;
+    if (!Array.isArray(f.ex)) f.ex = [];
+    f.ex.push({ t: now || Date.now(), s: f.stage, n: stageLog(f, f.stage).length });
+    pipeFix(f); save(); return true;
+  }
+  /* messages: sent = first outreach + follow-ups + my replies; got = their replies (reaching Replied counts as the first) */
+  function msgCounts(f) {
+    var ex = (f && f.ex) || [], fu = ((f && f.log) || []).length + ((f && f.logB) || []).length + ((f && f.logC) || []).length;
+    var first = f && f.at && f.at.B ? 1 : 0;
+    return { sent: 1 + fu + ex.length, got: first + ex.length };
   }
   function followStop(id, status) {
     var f = S.outreach.follow.filter(function (x) { return x.id === id && x.status === 'active'; })[0];
@@ -1807,7 +1822,7 @@
     storageOK: function () { return !memoryOnly; },
     switchTo: switchTo, newBlock: newBlock, setRange: setRange, rangeExport: rangeExport, download: download, setNote: setNote, setNoteAt: setNoteAt, noteTarget: noteTarget, allNotes: allNotes, heartbeat: heartbeat, tick: tick,
     STAGE_LABEL: STAGE_LABEL, followPhase: followPhase, isWaiting: isWaiting,
-    outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
+    pipeExchange: pipeExchange, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     exportAll: exportAll, importText: importText,

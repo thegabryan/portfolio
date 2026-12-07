@@ -496,7 +496,9 @@
     t = h < 1 ? 'just now' : h < 24 ? Math.floor(h) + ' hour' + (Math.floor(h) === 1 ? '' : 's') + ' ago' : d === 1 ? 'yesterday' : d < 14 ? d + ' days ago' : d < 60 ? Math.floor(d / 7) + ' weeks ago' : Math.floor(d / 30) + ' months ago';
     return t + ' · ' + vDate(ms);
   };
+  var msgBadge = function (x) { if (!x.stage) return ''; var m = TSA.msgCounts(x); return ' · <span class="msgb" title="Messages you sent (first outreach + follow-ups + replies) · messages they sent">📤 ' + m.sent + ' · 📥 ' + m.got + '</span>'; };
   function row(x, kind, muted, btns) {
+    if (kind === 'follow') muted += msgBadge(x);
     return '<div class="lrow' + (TSA.newVideos(x).length ? ' hasnew' : '') + '"><div class="lmain">' + leadHtml(x) + '<div class="muted">' + muted + '</div>' + noteHtml(x) + '</div><div class="lbtns">' + chatBtns(x) + btns + pencil(x.id) + '</div></div>';
   }
   var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
@@ -723,9 +725,11 @@
           var passed = order.indexOf(g.g || g[0]) <= at;
           html += btn('ghost', passed ? '' : 'adv:' + g[0], g[1], passed ? 'Already reached this stage (or beyond)' : g[2], passed);
         });
+        if (x.stage !== 'D' && !x.ni) html += btn('ghost', 'ex', '📥📤 They replied, I replied back', 'They answered and you answered back. Logs one exchange in this stage (counted in the stats) and restarts the follow-up reminder from today.');
         if (active) html += btn('ghost', 'ni', 'Not interested', 'They said no (or never will). Stops reminders and moves to Not interested.', !!x.ni) + btn('ghost', 'stop', 'Stop', 'Stop the reminders for this creator without marking a reply. Reopen brings them back.');
         else if (x.ni || x.status === 'stopped') html += btn('ghost', 'react', 'Reopen', 'Put it back into Follow-ups');
-        html += '<span class="muted lkstate">' + TSA.STAGE_LABEL[x.stage] + (x.ni ? ' · not interested' : active ? ' · ' + (TSA.followPhase(x).kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups' : '<span class="fuphase ' + TSA.followPhase(x).kind + '">' + TSA.followPhase(x).tag + '</span>') + ' · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : x.status === 'stopped' ? ' · stopped' : ' · reminders finished') + '</span>';
+        var mc = TSA.msgCounts(x);
+        html += '<span class="muted lkstate" title="Messages you sent · messages they sent">📤 ' + mc.sent + ' · 📥 ' + mc.got + ' · ' + TSA.STAGE_LABEL[x.stage] + (x.ni ? ' · not interested' : active ? ' · ' + (TSA.followPhase(x).kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups' : '<span class="fuphase ' + TSA.followPhase(x).kind + '">' + TSA.followPhase(x).tag + '</span>') + ' · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : x.status === 'stopped' ? ' · stopped' : ' · reminders finished') + '</span>';
       }
       $('lkActions').innerHTML = html;
     }
@@ -827,6 +831,7 @@
         if (d.lkAct === 'done') { TSA.followDone(ent.id); S = TSA.get(); lastLstHtml = ''; renderFollow(); $('linksDlg').close(); showNotice('Follow-up logged ✓'); return; }
         else if (/^adv:/.test(d.lkAct)) { var tg = d.lkAct.slice(4), g = 0; while (g++ < 4) { var cur = TSA.followList().filter(function (y) { return y.id === ent.id; })[0]; if (!cur || cur.stage === tg || cur.stage === 'D') break; TSA.pipeAdvance(ent.id); } msg = 'Moved to ' + TSA.STAGE_LABEL[tg] + ' ✓'; }
         else if (d.lkAct === 'ni') { TSA.pipeNotInterested(ent.id, true); msg = 'Marked not interested'; }
+        else if (d.lkAct === 'ex') { TSA.pipeExchange(ent.id); msg = 'Exchange logged ✓ — next reminder restarted'; }
         else if (d.lkAct === 'stop') { TSA.followStop(ent.id, 'stopped'); msg = 'Stopped'; }
         else if (d.lkAct === 'react') { TSA.pipeNotInterested(ent.id, false); msg = 'Reopened ✓'; }
         upd(); $('lkMsg').textContent = msg; return;
