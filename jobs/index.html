@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Editing Job Finder</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#15181e;--muted:#667085;--line:#e3e6eb;--accent:#2f6fed;--ink:#fff;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1116;--card:#161a21;--text:#e9ecf1;--muted:#8d96a5;--line:#252b35;--accent:#6b9cff;--ink:#0a0f1c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:16px 16px 56px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h1{font-size:22px}h2{font-size:16px;margin:0 0 10px}h3{font-size:13px;color:var(--muted);margin:12px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+a.btn,button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;padding:6px 12px;cursor:pointer;text-decoration:none}
+a.btn:hover,button:hover{border-color:var(--accent)}
+input,textarea{font:inherit;font-size:14px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=number]{width:100px}
+label{font-size:14px}.muted{color:var(--muted);font-size:13px}
+.job{border-top:1px solid var(--line);padding:10px 0;font-size:14px;overflow-wrap:anywhere}
+.job p{margin:4px 0 8px;white-space:pre-wrap}a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>🔎 Editing Job Finder</h1>
+<p class="muted">Install <a href="x-job-finder.user.js">the X script</a> once. Open one search, then press "Check this page" on X. Keep the timer page open to receive saved leads. <a href="/timer/">Timer</a></p>
+
+<section><h2>Searches (last <span id="days">7</span> days, newest first)</h2><div id="searches"></div>
+<h3>Custom words</h3><div class="row"><input id="custom" placeholder="e.g. history channel editor" size="30"><button id="go">Search X</button></div>
+<p class="muted" id="wait" role="status"></p></section>
+
+<section><h2>Settings</h2>
+<h3>Minimum rate in USD (0 = show everything)</h3>
+<div class="row">
+<label>Per video $ <input type="number" min="0" data-cfg="minVideo"> <span class="muted" data-brl="minVideo"></span></label>
+<label>Per finished minute $ <input type="number" min="0" data-cfg="minMinute"> <span class="muted" data-brl="minMinute"></span></label>
+<label>Per month $ <input type="number" min="0" data-cfg="minMonth"> <span class="muted" data-brl="minMonth"></span></label>
+</div>
+<div class="row" style="margin-top:8px"><label>R$ per US$ <input type="number" step="0.01" min="0.1" data-cfg="brl"></label><span class="muted" id="fx"></span>
+<label>Max age (days) <input type="number" min="1" max="60" data-cfg="maxDays"></label></div>
+<h3>Collapse</h3><div class="row" id="hides"></div>
+</section>
+
+<section><h2>Saved jobs (<span id="count">0</span>)</h2>
+<div class="row"><button id="csv">Export CSV</button></div><div id="jobs"></div></section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+  const cfg = Object.assign({ minVideo: 0, minMinute: 0, minMonth: 0, brl: 5.4, maxDays: 7, hideUnpaid: true, hideShort: true, hideOld: true, hidePromo: true, highlight: true }, load('jobs_cfg', {}));
+  let jobs = load('jobs_saved', []);
+  const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const send = msg => window.postMessage(Object.assign({ channel: 'jobs-bridge', from: 'page' }, msg), location.origin);
+
+  const EN = {
+    'All editor jobs': '("hiring a video editor" OR "looking for a video editor" OR "looking for an editor" OR "need a video editor" OR "video editor needed" OR "hiring video editors")',
+    'YouTube long-form': '("youtube editor" OR "long form editor" OR "long-form editor") (hiring OR "looking for" OR need OR needed)',
+    'Documentary / storytelling': '("documentary editor" OR "documentary style" OR "video essay" OR storytelling) editor (hiring OR "looking for" OR needed)',
+    'Educational / explainer': '(educational OR explainer OR "faceless channel") editor (hiring OR "looking for" OR needed)',
+    'Business / finance / tech': '(business OR finance OR tech) ("youtube editor" OR "video editor") (hiring OR "looking for" OR needed)',
+    'Editor jargon': '("retention editing" OR "retention editor" OR "motion graphics editor" OR "After Effects editor" OR "premiere editor") (hiring OR "looking for" OR "DM portfolio")'
+  };
+  const PT = {
+    'Todas as vagas': '("procuro editor" OR "procurando editor" OR "preciso de um editor" OR "contratando editor" OR "vaga para editor" OR "vaga de editor")',
+    'YouTube': '("editor de vídeo" OR "editor de videos") youtube (procuro OR contratando OR vaga OR preciso)',
+    'Documentário / educativo': '(documentário OR educativo OR explicativo OR "canal dark") editor (procuro OR contratando OR vaga OR preciso)',
+    'Negócios / finanças / tech': '(negócios OR finanças OR tecnologia) "editor de vídeo" (procuro OR contratando OR vaga OR preciso)'
+  };
+  const url = (words, lang) => {
+    const since = new Date(Date.now() - cfg.maxDays * 864e5).toISOString().slice(0, 10);
+    return 'https://x.com/search?f=live&q=' + encodeURIComponent(`${words}${lang ? ' lang:' + lang : ''} -filter:replies -filter:retweets since:${since}`);
+  };
+  const drawSearches = () => {
+    $('days').textContent = cfg.maxDays;
+    $('searches').replaceChildren(...[['English', EN, 'en'], ['Português', PT, 'pt']].flatMap(([name, set, lang]) => [
+      el('h3', { textContent: name }),
+      el('div', { className: 'row' }, ...Object.entries(set).map(([label, q]) => el('a', { className: 'btn', textContent: label, href: url(q, lang), target: '_blank', rel: 'noopener' })))
+    ]));
+  };
+  // one search at a time: none while a search tab is open, and at least a minute between searches
+  let tabOpen = false;
+  const waitLeft = () => Math.max(0, Math.ceil((load('jobs_last', 0) + 60000 - Date.now()) / 1000));
+  const blocked = () => tabOpen ? 'Close your open X search first.' : waitLeft() ? `Wait ${waitLeft()} s before the next search.` : '';
+  const showWait = () => { $('wait').textContent = blocked(); };
+  const allow = () => { if (blocked()) { showWait(); return false; } store('jobs_last', Date.now()); setTimeout(showWait, 0); return true; };
+  setInterval(showWait, 1000);
+  const guard = e => { if (e.type === 'auxclick' && e.button !== 1) return; if (e.target.closest('a') && !allow()) e.preventDefault(); };
+  $('searches').addEventListener('click', guard); $('searches').addEventListener('auxclick', guard);
+  $('go').onclick = () => { const w = $('custom').value.trim(); if (w && allow()) window.open(url(w), '_blank', 'noopener'); };
+  $('custom').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
+
+  const brlHints = () => document.querySelectorAll('[data-brl]').forEach(s => { s.textContent = cfg[s.dataset.brl] > 0 ? `≈ R$${Math.round(cfg[s.dataset.brl] * cfg.brl)}` : ''; });
+  const changed = () => { store('jobs_cfg', cfg); send({ type: 'cfg', cfg }); brlHints(); drawSearches(); };
+  document.querySelectorAll('[data-cfg]').forEach(i => {
+    i.value = cfg[i.dataset.cfg];
+    i.onchange = () => { const n = parseFloat(i.value); if (n >= Number(i.min)) cfg[i.dataset.cfg] = n; i.value = cfg[i.dataset.cfg]; if (i.dataset.cfg === 'brl') { cfg.brlManual = true; $('fx').textContent = 'set by you'; } changed(); };
+  });
+  const box = (key, label) => { const c = el('input', { type: 'checkbox', checked: cfg[key] }); c.onchange = () => { cfg[key] = c.checked; changed(); }; return el('label', {}, c, ' ' + label); };
+  $('hides').append(box('hidePromo', 'Self-promo and spam'), box('hideUnpaid', 'Unpaid'), box('hideShort', 'Short-form only'), box('hideOld', 'Older than max age'), box('highlight', 'Highlight new jobs'));
+
+  const drawJobs = () => {
+    $('count').textContent = jobs.length;
+    $('jobs').replaceChildren(...(jobs.length ? [...jobs].sort((a, b) => b.saved - a.saved).map(j => {
+      const del = el('button', { textContent: 'Delete' });
+      del.onclick = () => { if (!confirm('Delete this saved job?')) return; jobs = jobs.filter(x => x.id !== j.id); store('jobs_saved', jobs); send({ type: 'removed', id: j.id }); drawJobs(); };
+      return el('div', { className: 'job' },
+        el('b', { textContent: `${j.name} (@${j.handle})` }),
+        el('div', { className: 'muted', textContent: [new Date(j.posted).toLocaleDateString(), j.niches, j.rate].filter(Boolean).join(' · ') }),
+        el('p', { textContent: j.text }),
+        el('div', { className: 'row' }, el('a', { className: 'btn', textContent: 'Open post', href: /^https:\/\/x\.com\//.test(j.url) ? j.url : '#', target: '_blank', rel: 'noopener' }), del));
+    }) : [el('p', { className: 'muted', textContent: 'Nothing yet. Press "Save + To reach out" on a post in X.' })]));
+  };
+  $('csv').onclick = () => {
+    const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const rows = [['Name', 'Handle', 'Post', 'Posted', 'Saved', 'Niches', 'Rate', 'Text']].concat(jobs.map(j => [j.name, '@' + j.handle, j.url, new Date(j.posted).toISOString(), new Date(j.saved).toISOString(), j.niches, j.rate, j.text]));
+    const a = el('a', { href: URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })), download: `editing-jobs ${new Date().toISOString().slice(0, 10)}.csv` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (e.origin !== location.origin || !d || d.channel !== 'jobs-bridge' || d.from !== 'userscript') return;
+    if (d.type === 'ready') send({ type: 'cfg', cfg });
+    else if (d.type === 'tabs') tabOpen = d.open;
+    else if (d.type === 'jobs' && d.items.length) {
+      for (const j of d.items) if (!jobs.some(x => x.id === j.id)) jobs.push(j);
+      if (store('jobs_saved', jobs)) send({ type: 'ack', ids: d.items.map(j => j.id) });
+      drawJobs();
+    }
+  });
+
+  drawSearches(); drawJobs(); brlHints(); send({ type: 'cfg', cfg });
+  if (!cfg.brlManual) fetch('https://open.er-api.com/v6/latest/USD').then(r => r.json()).then(d => {
+    const rate = d.rates && d.rates.BRL; if (!rate || cfg.brlManual) return;
+    cfg.brl = Math.round(rate * 100) / 100; document.querySelector('[data-cfg=brl]').value = cfg.brl; $('fx').textContent = 'live rate (open.er-api.com)'; changed();
+  }).catch(() => { $('fx').textContent = 'live rate unavailable, edit if needed'; });
+})();
+</script>
+</body>
+</html>

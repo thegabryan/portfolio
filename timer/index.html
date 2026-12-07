@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus Timer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%8F%B8%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="fit">
+<div class="wrap">
+  <header class="nav">
+    <strong class="brand">Focus Timer</strong>
+    <span id="todayLbl" class="muted"></span>
+    <button id="themeBtn" class="ghost hbtn" type="button">🌓</button>
+    <nav>
+      <a class="active" href="index.html">Timer</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="outreach.html">Outreach</a>
+      <a href="review.html">Review</a>
+    </nav>
+  </header>
+
+  <div id="notice" class="notice" hidden><span id="noticeTxt"></span><button id="noticeX" class="nx" type="button" aria-label="Close" title="Close">×</button></div>
+
+  <section id="cards" class="cards" aria-label="Timers"></section>
+
+  <div class="bottom">
+    <div class="tools box" id="tools" aria-label="Actions"></div>
+    <div class="oc box" id="oc" aria-label="Outreaches done today"><div><div class="cl">Outreach today</div><div class="cd" id="ocCount">0 / 3</div></div></div>
+    <div class="oc box" id="fuBox" aria-label="Follow-ups done today"><div><div class="cl">Follow-ups today</div><div class="cd" id="fuCount">0</div></div></div>
+    <div class="chrono box" id="chrono" aria-label="Extra chronometer">
+      <div><div class="cl">Chronometer</div><div class="cd" id="cd">0:00:00.0</div></div>
+      <button id="cGo" class="tbtn" type="button">Start</button>
+      <button id="cReset" class="ghost" type="button">Reset</button>
+    </div>
+    <div class="cds" id="cds" aria-label="Countdown timers"></div>
+  </div>
+</div>
+
+<dialog id="setDlg" class="lstdlg setdlg">
+  <h2>⚙️ Settings</h2>
+  <div class="setgrid">
+      <label class="switch"><input id="auto" type="checkbox"><span>Auto-restart each hour (short beep, +1 point)</span></label>
+      <label class="vol">🔊 <input id="vol" type="range" min="0" max="100" step="5" aria-label="Volume"><output id="volVal">50%</output></label>
+      <label class="sel">Beep every
+        <select id="beepMin" aria-label="Reminder beep interval">
+          <option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option>
+          <option value="20">20 min</option><option value="30">30 min</option>
+        </select>
+      </label>
+      <label class="sel" title="If Paused has run less than this when you start a timer, that Paused time moves to the new timer. 0 = off.">Short pause <input id="shortPause" type="number" min="0" max="600" inputmode="numeric" style="width:64px"> s</label>
+      <label class="sel" title="If the page was closed (or the computer asleep) after this time, the time after it counts as Sleep instead of Paused. Clear the box to turn it off.">Auto-sleep after <input id="sleepAfter" type="text" inputmode="numeric" maxlength="5" placeholder="20:00" pattern="[0-2]?[0-9]:[0-5][0-9]" style="width:70px;text-align:center" aria-label="Auto-sleep time, 24-hour HH:MM"></label>
+      <label class="sel" title="If Paused runs this long with the page open, a bar and a short beep ask what you're doing. 0 = off.">Idle nudge <input id="idleNudge" type="number" min="0" max="600" inputmode="numeric" style="width:64px"> min</label>
+      <span class="bells">🔔
+        <label><input type="checkbox" data-bell="paused"> Paused</label>
+        <label><input type="checkbox" data-bell="workflow"> Workflow</label>
+        <label><input type="checkbox" data-bell="workout"> Workout</label>
+        <label><input type="checkbox" data-bell="eating"> Eating</label>
+      </span>
+    
+      <label class="sel" title="How many outreaches you want to do each day. Shown in the Outreach today box.">Daily outreach goal <input id="goalInput" type="number" min="1" max="9999" inputmode="numeric" style="width:70px"></label>
+  </div>
+  <div class="rx" id="rangeExp"></div>
+  <div class="drow"><button type="button" class="primary" id="setClose">Close</button></div>
+</dialog>
+
+<dialog id="noteDlg">
+  <form method="dialog">
+    <h2 id="noteTitle">Session saved</h2>
+    <p id="noteInfo" class="muted" style="margin:0 0 12px"></p>
+    <textarea id="noteInput" rows="1" maxlength="1000" placeholder="Write a note" autofocus></textarea>
+    <p class="hint">Enter saves · Shift+Enter for a new line · each line gets its time.</p>
+    <div id="projRow" style="margin-top:10px"><input id="projInput" list="projList" maxlength="60" placeholder="Project (optional)" autocomplete="off" style="width:100%"><datalist id="projList"></datalist></div>
+    <div class="drow"><button class="primary" id="noteSave" value="save">Save</button></div>
+  </form>
+</dialog>
+
+<div id="nudge" class="nudge" hidden role="status">
+  <span id="nudgeTxt"></span>
+  <span id="nudgeBtns"></span>
+  <button type="button" class="ghost" id="nudgeNo">Still paused</button>
+</div>
+
+<dialog id="lstDlg" class="lstdlg">
+  <h2>📋 Outreach lists</h2>
+  <input type="search" id="lstSearch" class="lstsearch" placeholder="🔍 Search everyone: name, link, email, notes, source, stage, saved links…" maxlength="120" autocomplete="off" aria-label="Search the outreach lists">
+  <div class="htabs lsttabs" id="lstTabs"></div>
+  <div id="lstBody" class="lstbody"></div>
+  <div class="drow"><span class="muted" id="feedMsg" style="margin-right:auto;align-self:center;font-size:12px"></span><button type="button" class="ghost" id="feedBtn" title="Look for new videos now (needs the Timer New Videos script)">🎬 Check videos</button><a id="clipBm" class="ghost chatlink" href="#" title="Drag this to your bookmarks bar. On any page, select text and click it to add the text to a channel's note.">📎 Outreach clip</a><button type="button" class="primary" id="lstClose">Close</button></div>
+</dialog>
+
+<dialog id="askDlg" class="lstdlg askdlg">
+  <h2>🎯 Daily ask</h2>
+  <p class="muted" id="askStat" style="margin:0 0 8px"></p>
+  <div class="htabs" id="askTabs"><button type="button" class="ghost on" data-t="today">Today</button><button type="button" class="ghost" data-t="people">People</button><button type="button" class="ghost" data-t="log">Log</button></div>
+  <div id="askBody" class="lstbody"></div>
+  <div class="drow"><button type="button" class="primary" id="askClose">Close</button></div>
+</dialog>
+
+<dialog id="edDlg" class="edpop"><div id="edBody"></div></dialog>
+
+<dialog id="linksDlg" class="lstdlg linksdlg">
+  <div id="lkActions" class="lkactions"></div>
+  <div id="linksHead"></div>
+  <div id="linksVids"></div>
+  <div class="linkbar"><button type="button" class="ghost" id="lkOpenAll">Open all</button><button type="button" class="ghost" id="lkCopyAll">Copy all</button><span class="muted" id="lkMsg"></span></div>
+  <div id="linksBody" class="lstbody"></div>
+  <div class="drow"><button type="button" class="ghost" id="lkSeenAll" hidden>✓ Mark all seen</button><button type="button" class="primary" id="linksClose">Close</button></div>
+</dialog>
+
+<dialog id="clipDlg" class="lstdlg clipdlg">
+  <h2>📎 Add selected text to a channel</h2>
+  <textarea id="clipText" rows="4" maxlength="1000" aria-label="Selected text"></textarea>
+  <label class="chk" id="clipMailRow" hidden><input type="checkbox" id="clipMail" checked> <span id="clipMailTxt"></span></label>
+  <label class="chk" id="clipSrcRow" hidden><input type="checkbox" id="clipSrc"> <span id="clipSrcTxt"></span></label>
+  <input type="text" id="clipSearch" placeholder="Search channel…" aria-label="Search channel">
+  <div id="clipList" class="cliplist"></div>
+  <p class="muted" id="clipMsg"></p>
+  <div class="drow"><button type="button" class="ghost" id="clipCancel">Cancel</button><button type="button" class="primary" id="clipSave">Add to note</button></div>
+</dialog>
+
+<dialog id="whenDlg">
+  <form method="dialog">
+    <h2>When did you reach out?</h2>
+    <p id="whenName" class="muted" style="margin:0 0 10px"></p>
+    <input id="whenInput" type="datetime-local" style="width:100%">
+    <div class="drow" style="justify-content:flex-start;margin-top:8px;flex-wrap:wrap">
+      <button type="button" class="ghost" data-ago="0">Now</button>
+      <button type="button" class="ghost" data-ago="1">Yesterday</button>
+      <button type="button" class="ghost" data-ago="2">2 days ago</button>
+      <button type="button" class="ghost" data-ago="3">3 days ago</button>
+    </div>
+    <p class="hint">Follow-up reminders count from this date.</p>
+    <div class="drow"><button class="primary" value="save">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="gDlg">
+  <form method="dialog">
+    <h2 id="gTitle">Daily goal</h2>
+    <div class="drow" style="justify-content:flex-start;align-items:center;margin-top:0">
+      <input id="gH" type="number" min="0" max="23" inputmode="numeric" style="width:90px" aria-label="Hours"> h
+      <input id="gM" type="number" min="0" max="59" inputmode="numeric" style="width:90px" aria-label="Minutes"> min
+    </div>
+    <p class="hint" id="gInfo"></p>
+    <div class="drow"><button class="primary" value="save">Save</button></div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+<script src="help.js"></script>
+<script src="alarms.js"></script>
+<script src="countdown.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ACTS = TSA.ACTS, META = TSA.META, pad = TSA.pad;
+  var boot = TSA.boot(Date.now(), {});
+  var S = TSA.get();
+  TSA.initTheme($('themeBtn'));
+  TSAHelp.init('timer');
+  TSAAlarms.init();
+  TSA.mountDataTools($('tools'), function () { S = TSA.get(); renderAll(); });
+  TSA.mountRangeExport($('rangeExp'));
+  (function () {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.id = 'sumBtn'; b.textContent = 'Send day summary';
+    b.title = 'Sends today\'s summary as a note to your Url Notes site (needs the userscript); otherwise copies it';
+    $('tools').appendChild(b);
+    b.addEventListener('click', function () {
+      TSA.sendSummary(Date.now(), function (ok, text) {
+        if (ok) { showNotice('Day summary queued for Url Notes ✓ (it arrives when the notes site is open)'); return; }
+        var done = function (m) { showNotice(m); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done('Userscript not found on this page — summary copied to the clipboard instead.'); }, function () { prompt('Userscript not found. Copy the summary:', text); });
+        else prompt('Userscript not found. Copy the summary:', text);
+      });
+    });
+  })();
+
+  function hms(sec) { sec = Math.max(0, Math.floor(sec)); return pad(Math.floor(sec / 3600)) + ':' + pad(Math.floor((sec % 3600) / 60)) + ':' + pad(sec % 60); }
+  function clock(ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
+  function showNotice(msg) { var n = $('notice'); $('noticeTxt').textContent = msg; n.hidden = false; }
+  $('noticeX').addEventListener('click', function () { $('notice').hidden = true; });
+
+  /* ---------- cards ---------- */
+  var cardsEl = $('cards'), refs = {};
+  cardsEl.innerHTML = ACTS.map(function (a, i) {
+    var m = META[a];
+    return '<article class="acard" data-act="' + a + '" style="--c:var(' + m.color + ')">' +
+      '<span class="knum" title="Press ' + (i + 1) + ' on the keyboard">' + (i + 1) + '</span>' +
+      '<h2><i class="dotc"></i>' + m.icon + ' ' + m.label + '</h2>' +
+      '<div class="big" data-big>00:00:00</div>' +
+      '<div class="state" data-state></div>' +
+      '<div class="sub" data-sub></div>' +
+      (TSA.GOALS[a] ? '<div class="goalbar" data-gbar><i></i></div><div class="goaltxt"><span data-gtxt></span> <button type="button" class="linkbtn" data-goal>Goal</button></div>' : '') +
+      '<div class="cbtns"><button type="button" class="tbtn" data-toggle>Start</button><button type="button" class="tbtn" data-newblock hidden title="End this block and start the next one right away (resets the timer completely)">⏭ New block</button></div>' +
+      '<button type="button" class="nbtn" data-note>📝 Note</button></article>';
+  }).join('');
+  ACTS.forEach(function (a) {
+    var el = cardsEl.querySelector('[data-act=' + a + ']');
+    refs[a] = { el: el, big: el.querySelector('[data-big]'), state: el.querySelector('[data-state]'),
+      gbar: el.querySelector('[data-gbar]'), gtxt: el.querySelector('[data-gtxt]'), sub: el.querySelector('[data-sub]'), btn: el.querySelector('[data-toggle]'), nblk: el.querySelector('[data-newblock]'), nbtn: el.querySelector('[data-note]') };
+  });
+  var SUBS = { paused: 'Today · counts by itself', sleep: 'Today · keeps counting if closed' };
+
+  function renderLive() {
+    var now = Date.now(), T = TSA.todayTotals(now), tm = S.timer, pts = TSA.todayPoints(now), workRem = TSA.WORK_SEC;
+    ACTS.forEach(function (a) {
+      var r = refs[a], on = S.active === a;
+      r.el.classList.toggle('on', on);
+      r.btn.classList.toggle('on', on);
+      r.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var nbOn = on && (a === 'work' || a === 'workflow');   // while Work/Workflow runs, "New block" takes the place of Stop (pause with the Paused timer)
+      r.nblk.hidden = !nbOn; r.btn.hidden = nbOn;
+      if (a === 'work') {
+        workRem = tm.mode === 'running' ? Math.max(0, Math.ceil((tm.endAt - now) / 1000))
+          : tm.mode === 'paused' ? Math.ceil(tm.remainingMs / 1000) : TSA.WORK_SEC;
+        r.big.textContent = hms(workRem);
+        r.state.textContent = on ? 'Counting down' : tm.mode === 'paused' ? 'Stopped · time kept' : 'Ready · 1 hour';
+        r.sub.innerHTML = '<strong>' + pts + '</strong> point' + (pts === 1 ? '' : 's') + ' today · ' + TSA.fmtDur(T.work) + ' worked';
+        r.btn.textContent = on ? 'Stop' : tm.mode === 'paused' ? 'Resume' : 'Start';
+      } else {
+        r.big.textContent = hms(T[a]);
+        r.state.textContent = on ? 'Running since ' + clock(S.activeSince) : 'Stopped';
+        r.sub.textContent = SUBS[a] || 'Today';
+        r.btn.textContent = on ? (a === 'paused' ? 'Running' : 'Stop') : 'Start';
+      }
+    });
+    ACTS.forEach(function (a) {                        // daily goal bars (Work, Workout: reach it; Paused: stay under it)
+      if (!TSA.GOALS[a]) return;
+      var r = refs[a], g = S.settings.goals[a], sec = T[a], max = TSA.GOALS[a] === 'max';
+      if (!g) { r.gbar.hidden = true; r.gtxt.textContent = max ? 'No daily limit' : 'No daily goal'; return; }
+      r.gbar.hidden = false;
+      var done = max ? sec <= g : sec >= g;
+      r.gbar.firstChild.style.width = Math.min(100, sec / g * 100) + '%';
+      r.gbar.classList.toggle('ok', !max && done);
+      r.gbar.classList.toggle('over', max && !done);
+      r.gtxt.textContent = TSA.fmtDur(sec) + ' / ' + TSA.fmtDur(g) + (max ? ' max' : '') + (max ? (done ? '' : ' · over') : (done ? ' ✓' : ''));
+    });
+    ACTS.forEach(function (a) {                        // note button: disabled until the timer has run at least once
+      var t = TSA.noteTarget(a), nb = refs[a].nbtn;
+      nb.disabled = !t;
+      nb.textContent = t && t.note ? '📝 Edit note' : '📝 Note';
+      nb.title = !t ? 'Nothing to attach a note to yet' : t.live ? 'Note for the run that is going now' : 'Note for the last run of this timer';
+    });
+    var shown = S.active === 'work' ? workRem : T[S.active];
+    TSA.setTitle(META[S.active].icon + ' ' + hms(shown) + ' · ' + META[S.active].label);
+    TSA.setFavicon(S.active);
+    renderOutreach(now);
+    renderFollow();
+    checkNudge(now);
+  }
+
+  /* ---------- settings bar ---------- */
+  function renderAll() {
+    $('auto').checked = !!S.settings.autoRestart;
+    var v = Math.round((S.settings.volume == null ? 0.5 : S.settings.volume) * 100);
+    $('vol').value = v; $('volVal').textContent = v + '%';
+    $('beepMin').value = String(S.settings.beepMinutes);
+    $('shortPause').value = S.settings.shortPauseSec;
+    $('idleNudge').value = S.settings.idleNudgeMin;
+    (function (m) { $('sleepAfter').value = m >= 0 ? ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2) : ''; })(S.settings.sleepAfter);
+    document.querySelectorAll('[data-bell]').forEach(function (c) { c.checked = S.settings.beep[c.dataset.bell] !== false; });
+    renderLive();
+    $('todayLbl').textContent = TSA.keyToDate(TSA.dayKey(Date.now())).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  $('auto').addEventListener('change', function () { S.settings.autoRestart = $('auto').checked; TSA.save(); });
+  $('vol').addEventListener('input', function () { S.settings.volume = $('vol').value / 100; $('volVal').textContent = $('vol').value + '%'; TSA.save(); });
+  $('vol').addEventListener('change', function () { TSA.beep(1000, .22, .4); });
+  $('sleepAfter').addEventListener('change', function () {
+    var v = $('sleepAfter').value.trim(), m = /^(\d{1,2})[:.]?(\d{2})$/.exec(v), min = m ? (+m[1]) * 60 + (+m[2]) : -1;
+    if (v && (min < 0 || +m[1] > 23 || +m[2] > 59)) min = -2;               // not a valid 24-hour time: put the saved value back
+    if (min === -2) { var cur = S.settings.sleepAfter; $('sleepAfter').value = cur >= 0 ? ('0' + Math.floor(cur / 60)).slice(-2) + ':' + ('0' + (cur % 60)).slice(-2) : ''; return; }
+    TSA.setSleepAfter(v ? min : -1);
+    $('sleepAfter').value = v ? ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2) : '';
+  });
+  $('idleNudge').addEventListener('change', function () {
+    var v = Math.round(+$('idleNudge').value);
+    S.settings.idleNudgeMin = v >= 0 && v <= 600 ? v : 30; $('idleNudge').value = S.settings.idleNudgeMin; TSA.save(); nudgeFor = null;
+  });
+  $('shortPause').addEventListener('change', function () {
+    var v = Math.round(+$('shortPause').value);
+    S.settings.shortPauseSec = v >= 0 && v <= 600 ? v : 20; $('shortPause').value = S.settings.shortPauseSec; TSA.save();
+  });
+  $('beepMin').addEventListener('change', function () { S.settings.beepMinutes = +$('beepMin').value; TSA.save(); });
+  document.querySelectorAll('[data-bell]').forEach(function (c) {
+    c.addEventListener('change', function () { S.settings.beep[c.dataset.bell] = c.checked; TSA.save(); if (c.checked) TSA.beep(784, .16, .4); });
+  });
+
+  /* ---------- switching timers and notes ---------- */
+  var setNoteText = TSA.noteBox($('noteInput'), $('noteSave'));
+  function openNote(t, auto) {
+    var when = t.live ? 'running since ' + clock(t.start)
+      : TSA.keyToDate(TSA.dayKey(t.start)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + clock(t.start) + '–' + clock(t.end);
+    $('noteTitle').textContent = META[t.act].icon + ' ' + META[t.act].label + ' · ' + when;
+    $('noteInfo').textContent = auto ? 'Session saved. Add a note if you like (Esc skips it, clicking outside saves).' : 'Save with empty text to remove the note. Esc cancels, clicking outside saves.';
+    setNoteText(t.note || '');
+    var isProj = TSA.NOTE_ACTS.indexOf(t.act) >= 0;
+    $('projRow').hidden = !isProj;
+    $('projList').innerHTML = TSA.projectList().map(function (p) { return '<option value="' + p.replace(/"/g, '&quot;') + '"></option>'; }).join('');
+    $('projInput').value = isProj ? (t.project || '') : '';
+    $('noteDlg').returnValue = '';
+    $('noteDlg').dataset.act = t.act; $('noteDlg').dataset.start = t.start;
+    $('noteDlg').showModal();
+    $('noteInput').focus(); $('noteInput').setSelectionRange($('noteInput').value.length, $('noteInput').value.length);   // caret at the end, so typing adds to the note
+  }
+  $('gDlg').addEventListener('close', function () {
+    if (this.returnValue !== 'save') return;
+    var sec = Math.max(0, Math.round(+$('gH').value || 0)) * 3600 + Math.max(0, Math.round(+$('gM').value || 0)) * 60;
+    TSA.setGoalSec(this.dataset.act, Math.min(sec, 86399)); S = TSA.get(); renderAll();
+  });
+  /* keyboard: 1-7 = click that card, N or Enter = note for the running timer (not while typing or in a box) */
+  /* 1-7 switch timers and Enter / N opens a note, from anywhere on this page (also over open popups), unless you are
+     typing in a text field. The note box opens on top of any popup and returns to it. */
+  var NOT_TEXT = /^(checkbox|radio|range|button|submit|reset|image|color|file)$/i;
+  function typingIn(t) {
+    if (!t || !t.tagName) return false;
+    if (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
+    return t.tagName === 'INPUT' && !NOT_TEXT.test(t.type || 'text');
+  }
+  function noteButton() {
+    var b = S.active && refs[S.active] && refs[S.active].nbtn;
+    if (b && !b.disabled) return b;
+    var best = null;                                                  // no timer running: the most recent run
+    S.segments.forEach(function (g) { if (g && refs[g.act] && !refs[g.act].nbtn.disabled && (!best || g.start > best.start)) best = g; });
+    return best ? refs[best.act].nbtn : null;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+    if (typingIn(e.target) || $('noteDlg').open) return;
+    if (e.key === 'Enter' || e.key === 'n' || e.key === 'N') {
+      var nb = noteButton();
+      e.preventDefault();                                              // Enter never "presses the focused button"
+      if (nb) nb.click();
+      return;
+    }
+    var n = parseInt(e.key, 10);
+    if (n >= 1 && n <= ACTS.length) { e.preventDefault(); refs[ACTS[n - 1]].btn.click(); }
+  });
+  /* click outside the note box = save what is written and close (empty text: just close) */
+  $('noteDlg').addEventListener('mousedown', function (e) {
+    if (e.target !== this) return;
+    var r = this.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    this.close($('noteInput').value.trim() ? 'save' : '');
+  });
+  $('noteDlg').addEventListener('close', function () {
+    if (this.returnValue === 'save') { TSA.setNoteAt(this.dataset.act, +this.dataset.start, $('noteInput').value, $('projRow').hidden ? undefined : $('projInput').value); S = TSA.get(); renderAll(); }
+  });
+
+  cardsEl.addEventListener('click', function (e) {
+    TSA.audio();
+    var gl = e.target.closest('[data-goal]');
+    if (gl) {
+      var ga = gl.closest('.acard').dataset.act, cur = S.settings.goals[ga] || 0, mx = TSA.GOALS[ga] === 'max';
+      $('gTitle').textContent = META[ga].icon + ' ' + META[ga].label + (mx ? ' · daily maximum' : ' · daily goal');
+      $('gInfo').textContent = (mx ? 'The most Paused time you want in a day. ' : 'The time you want to reach each day. ') + '0 h 0 min removes it.';
+      $('gH').value = Math.floor(cur / 3600); $('gM').value = Math.floor(cur % 3600 / 60);
+      $('gDlg').dataset.act = ga; $('gDlg').returnValue = ''; $('gDlg').showModal(); $('gH').select(); return;
+    }
+    var nb = e.target.closest('[data-note]');
+    if (nb) { var t = TSA.noteTarget(nb.closest('.acard').dataset.act); if (t) openNote(t, false); return; }
+    var nk = e.target.closest('[data-newblock]');
+    if (nk) { if (nk.closest('.acard').dataset.act === 'work') TSA.alarmStop(); TSA.newBlock(); S = TSA.get(); renderAll(); showNotice('New block started ✓ (the last one is saved)'); return; }
+    var b = e.target.closest('[data-toggle]'); if (!b) return;
+    var act = b.closest('.acard').dataset.act, res;
+    if (S.active === act) { if (act === 'paused') return; res = TSA.switchTo('paused'); }   // clicking a running card only stops it
+    else { if (act === 'work') TSA.alarmStop(); res = TSA.switchTo(act); }
+    S = TSA.get(); renderAll();
+    /* no note box on switching: notes are added only with the Note button (or Enter) */
+  });
+
+  /* ---------- outreach counter ---------- */
+  function renderOutreach(now) {
+    var n = TSA.outreachToday(now), g = S.outreach.goal;
+    $('ocCount').textContent = n + ' / ' + g;
+    $('ocCount').classList.toggle('met', n >= g);
+    $('fuCount').textContent = TSA.followsToday(now);
+    if (document.activeElement !== $('goalInput')) $('goalInput').value = g;
+  }
+  $('goalInput').addEventListener('change', function () {
+    var v = Math.round(+$('goalInput').value);
+    TSA.setGoal(v >= 1 && v <= 9999 ? v : S.outreach.goal); S = TSA.get(); $('goalInput').value = S.outreach.goal; renderOutreach(Date.now());
+  });
+
+  /* ---------- extra chronometer (separate: its own storage, not in the export or dashboard) ---------- */
+  var C = { running: false, startedAt: 0, accMs: 0 };
+  function loadChrono() {
+    try { var o = JSON.parse(localStorage.getItem(TSA.CHRONO_KEY)); if (o && typeof o.accMs === 'number') C = o; } catch (e) {}
+  }
+  function saveChrono() { try { localStorage.setItem(TSA.CHRONO_KEY, JSON.stringify(C)); } catch (e) {} }
+  function chronoMs() { return C.accMs + (C.running ? Date.now() - C.startedAt : 0); }
+  function fmtChrono(ms) {
+    var t = Math.floor(ms / 100), tenth = t % 10, s = Math.floor(t / 10), h = Math.floor(s / 3600);
+    return h + ':' + pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60) + '.' + tenth;
+  }
+  function renderChrono() {
+    $('cd').textContent = fmtChrono(chronoMs());
+    $('cGo').textContent = C.running ? 'Pause' : 'Start';
+    $('cGo').classList.toggle('on', C.running);
+    $('cReset').disabled = !C.running && C.accMs === 0;
+  }
+  $('cGo').addEventListener('click', function () {
+    if (C.running) { C.accMs = chronoMs(); C.running = false; } else { C.startedAt = Date.now(); C.running = true; }
+    saveChrono(); renderChrono();
+  });
+  $('cReset').addEventListener('click', function () { C = { running: false, startedAt: 0, accMs: 0 }; saveChrono(); renderChrono(); });
+  window.addEventListener('storage', function (e) { if (e.key === TSA.CHRONO_KEY) { loadChrono(); renderChrono(); } });
+  loadChrono(); renderChrono();
+  setInterval(renderChrono, 100);
+
+  /* ---------- idle nudge: Paused for a long time while the page is open ---------- */
+  var openAt = Date.now(), nudgeFor = null, nudgeNext = 0;
+  $('nudgeBtns').innerHTML = ACTS.filter(function (a) { return a !== 'paused'; }).map(function (a) {
+    return '<button type="button" class="ghost" data-nact="' + a + '">' + META[a].icon + ' ' + META[a].label + '</button>';
+  }).join('');
+  $('nudge').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-nact]');
+    if (b) { refs[b.dataset.nact].btn.click(); $('nudge').hidden = true; }
+  });
+  $('nudgeNo').addEventListener('click', function () { $('nudge').hidden = true; });
+  function checkNudge(now) {
+    var lim = S.settings.idleNudgeMin * 60000;
+    if (S.active !== 'paused' || !lim) { $('nudge').hidden = true; nudgeFor = null; return; }
+    if (nudgeFor !== S.activeSince) { nudgeFor = S.activeSince; nudgeNext = Math.max(S.activeSince, openAt) + lim; }
+    if (now >= nudgeNext) {
+      nudgeNext = now + lim;
+      $('nudgeTxt').textContent = '⏸️ Paused for ' + TSA.fmtDur(Math.floor((now - S.activeSince) / 1000)) + '. What are you doing?';
+      $('nudge').hidden = false;
+      TSA.nudgeBeep();
+    }
+  }
+
+  /* ---------- follow-ups and the 'To reach out' list ---------- */
+  var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var linkify = function (t) { return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); };
+  var lstTab = 'due';
+  var dayLbl = function (ms) { return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
+  var leadHtml = function (f) {
+    var pic = TSA.picFor(f), letter = (f.name || f.url || '?').replace(/^\W+/, '').charAt(0).toUpperCase() || '?';
+    return '<div class="lwho"><span class="av" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span><div class="lname"><b>' + linkify(f.name || f.url) + '</b>' + (f.name && f.url ? ' <span class="muted">' + linkify(f.url) + '</span>' : '') + '</div></div>';
+  };
+  function renderFollow() {
+    var now = Date.now(), due = TSA.followDue(now), todo = TSA.todoList().length;
+    var b = $('lstBtn'); if (b) var nvc = TSA.newVideoEntries().length; b.textContent = '📋 Outreach lists' + (due.length ? ' (' + due.length + ' due)' : todo ? ' (' + todo + ')' : '') + (nvc ? ' · 🎬 ' + nvc : '');
+    window.dispatchEvent(new Event('tsa-lists-changed'));
+    if ($('lstDlg').open) paintLists();
+  }
+  var dkey = function (ms) { var d = new Date(ms); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  var noteHtml = function (x) { return x.note ? '<div class="lnote">' + esc(x.note).replace(/\n/g, '<br>') + '</div>' : ''; };
+  var chatBtns = function (x) {
+    var cs = TSA.chatsOf(x), nv = TSA.newVideos(x).length;   // pinned links are shown only in the 📁 Links popup
+    return (nv ? '<button type="button" class="ghost newvidbtn" data-vids="' + x.id + '" title="Open their Links with the new videos">🎬 ' + nv + ' new</button><button type="button" class="ghost newvidseen" data-vids-seen="' + x.id + '" title="Mark all their new videos as seen">✓ Seen</button>' : '') + '<button type="button" class="ghost chatlink" data-links="' + x.id + '" title="Stage, actions, links and emails for this creator">ℹ️ Info' + (cs.length ? ' ' + cs.length : '') + '</button>';
+  };
+  var pencil = function (id) { return '<button type="button" class="ghost" data-edit="' + id + '" title="Edit or delete">✏️ Edit</button>'; };
+  /* edit popup for one entry (kind: 'todo' or 'follow'): two columns, Save / Cancel / Delete always visible */
+  function editForm(x, kind) {
+    var f = kind === 'follow', i = function (id, v, ph) { return '<input id="' + id + '" type="text" maxlength="' + (id === 'edUrl' ? 300 : 120) + '" value="' + esc(v) + '" placeholder="' + ph + '">'; };
+    var srcs = TSA.pipeSources(), cur = (x.source || '').trim();
+    if (cur && srcs.indexOf(cur) < 0) srcs.push(cur);
+    var srcSel = '<label>Source<select id="edSource"><option value="">(none)</option>' + srcs.map(function (n) { return '<option value="' + esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>';
+    var nsel = function (id, max, v, lab, plain) { var o = ''; for (var n = 0; n <= max; n++) o += '<option value="' + n + '"' + (n === v ? ' selected' : '') + '>' + (plain ? n : n + ' / ' + max) + '</option>'; return '<label>' + lab + '<select id="' + id + '">' + o + '</select></label>'; };
+    var dv = function (ms) { return ms ? dkey(ms) : ''; };
+    var right = f
+      ? '<label>Stage<select id="edStage">' + ['A', 'B', 'C', 'D'].map(function (k) { return '<option value="' + k + '"' + (k === x.stage ? ' selected' : '') + '>' + k + ' · ' + TSA.STAGE_NAME[k] + '</option>'; }).join('') + '</select></label>' +
+        '<div class="edgrid"><label>Reached out<input id="edDate" type="date" value="' + dkey(x.started) + '"></label><label>Replied<input id="edAtB" type="date" value="' + dv(x.at.B) + '"></label>' +
+        '<label>Pitched<input id="edAtC" type="date" value="' + dv(x.at.C) + '"></label><label>Closed<input id="edAtD" type="date" value="' + dv(x.at.D) + '"></label></div>' +
+        '<div class="edgrid3">' + nsel('edNA', x.ext === false ? TSA.STAGE_MAX.A : 12, Math.min(x.log.length, x.ext === false ? TSA.STAGE_MAX.A : 12), 'Follow-ups A' + (x.ext === false ? '' : ' (4 = closing msg, 5+ = revisits)'), x.ext !== false) + nsel('edNB', TSA.STAGE_MAX.B, Math.min(x.logB.length, TSA.STAGE_MAX.B), 'Follow-ups B') + nsel('edNC', TSA.STAGE_MAX.C, Math.min(x.logC.length, TSA.STAGE_MAX.C), 'Follow-ups C') + '</div>' +
+        '<label class="chk"><input id="edNi" type="checkbox"' + (x.ni ? ' checked' : '') + '> Not interested</label>' +
+        '<label class="chk"><input id="edStop" type="checkbox"' + (x.status === 'stopped' && !x.ni ? ' checked' : '') + '> Stop follow-up reminders</label>' +
+        (x.ms && S.outreach.clicks.indexOf(x.ms) >= 0 ? '<label class="chk"><input id="edScore" type="checkbox"> When deleting, also remove its +1 from the outreach score</label>' : '')
+      : '<div class="muted">In “To reach out” since ' + dayLbl(x.added || Date.now()) + '.</div>';
+    return '<form class="editform" data-kind="' + kind + '" data-id="' + x.id + '"><h2>✏️ Edit ' + (f ? 'outreach' : 'channel') + '</h2>' +
+      '<div class="edcols"><div class="edcol">' +
+      '<label>Name' + i('edName', x.name || '', 'Name') + '</label><label>Channel link' + i('edUrl', x.url || '', 'https://www.youtube.com/@…') + '</label>' +
+      '<label>Email' + i('edEmail', x.email || '', 'name@example.com') + '</label>' + srcSel +
+      '<label>Note<textarea id="edNote" maxlength="1000" rows="4" placeholder="Note about this outreach (Enter saves, Shift+Enter = new line)">' + esc(x.note || '') + '</textarea></label>' +
+      '</div><div class="edcol">' + right + '</div></div>' +
+      '<div class="lbtns edfoot"><button class="primary" type="submit">Save</button><button type="button" class="ghost" data-edit-cancel="1">Cancel</button><span class="edsp"></span><button type="button" class="ghost danger" data-edit-del="' + x.id + '">Delete…</button></div></form>';
+  }
+  function openEdit(id) {
+    S = TSA.get();
+    var t = TSA.todoList().filter(function (x) { return x.id === id; })[0], kind = 'todo';
+    if (!t) { t = TSA.followList().filter(function (x) { return x.id === id; })[0]; kind = 'follow'; }
+    if (!t) return;
+    $('edBody').innerHTML = editForm(t, kind);
+    if (!$('edDlg').open) $('edDlg').showModal();
+    $('edName').focus();
+  }
+  var stageBadge = function (f) { return '<b class="stg stg' + f.stage + '">' + TSA.STAGE_LABEL[f.stage] + '</b>'; };
+  var srcMail = function (x) { return (x.source ? ' · ' + esc(x.source) : '') + (x.email ? ' · ✉️ ' + esc(x.email) : ''); };
+  var vDate = function (ms) { return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
+  var vAgo = function (ms) {   // "5 hours ago · Nov 25"
+    var h = (Date.now() - ms) / 36e5, d = Math.floor(h / 24), t;
+    t = h < 1 ? 'just now' : h < 24 ? Math.floor(h) + ' hour' + (Math.floor(h) === 1 ? '' : 's') + ' ago' : d === 1 ? 'yesterday' : d < 14 ? d + ' days ago' : d < 60 ? Math.floor(d / 7) + ' weeks ago' : Math.floor(d / 30) + ' months ago';
+    return t + ' · ' + vDate(ms);
+  };
+  function row(x, kind, muted, btns) {
+    return '<div class="lrow' + (TSA.newVideos(x).length ? ' hasnew' : '') + '"><div class="lmain">' + leadHtml(x) + '<div class="muted">' + muted + '</div>' + noteHtml(x) + '</div><div class="lbtns">' + chatBtns(x) + btns + pencil(x.id) + '</div></div>';
+  }
+  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
+  var lstQ = '';
+  var inTab = function (f, t) {
+    if (t === 'ni') return !!f.ni;
+    if (f.ni) return false;
+    if (t === 'wait') return TSA.isWaiting(f, Date.now());
+    if (f.stage === 'A' && TSA.isWaiting(f, Date.now())) return false;   // waiting for its revisit: only in Waiting
+    return f.stage === t;
+  };
+  var stageOf = function (x, kind) { return kind === 'todo' ? '<b class="stg stgT">To reach out</b>' : (x.ni ? '<b class="stg stgN">Not interested</b> ' : '') + stageBadge(x); };
+  var searchText = function (x, kind) {
+    var cs = TSA.chatsOf(x).map(function (c) { return [c.title, c.note, c.url, c.q].join(' '); }).join(' ');
+    var st = kind === 'todo' ? 'to reach out todo' : (x.stage + ' ' + TSA.STAGE_NAME[x.stage] + ' ' + (x.ni ? 'not interested' : x.status === 'active' ? 'active' : x.status));
+    return [x.name, x.url, x.email, x.note, x.source, st, cs, TSA.videosFor(x).map(function (v) { return v.title; }).join(' ')].join(' ').toLowerCase();
+  };
+  function followRow(f, now) {
+    var L = f.stage === 'A' ? f.log : f.stage === 'B' ? f.logB : f.logC, advLbl = { A: 'Replied ✓', B: 'Pitched ✓', C: 'Closed ✓' };
+    var total = f.log.length + f.logB.length + f.logC.length, btns;
+    if (f.status === 'active') {
+      var isDue = f.due <= now && !TSA.isWaiting(f, now);
+      btns = ''; var _unused = '<button type="button" class="primary" data-fu-done="' + f.id + '">Followed up</button><button type="button" class="ghost" data-fu-adv="' + f.id + '" title="Move to the next stage (starts its own follow-ups)">' + advLbl[f.stage] + '</button><button type="button" class="ghost" data-fu-ni="' + f.id + '" title="Mark as not interested">Not interested</button><button type="button" class="ghost" data-fu-stop="' + f.id + '">Stop</button>';
+      var ph = TSA.followPhase(f);
+      return row(f, 'follow', stageOf(f) + ' · ' + (ph.kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[f.stage] + ' follow-ups' : '<span class="fuphase ' + ph.kind + '">' + ph.tag + '</span>') + ' · ' + (isDue ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(f.due)) + ' · outreach ' + dayLbl(f.started) + srcMail(f) + (ph.kind === 'normal' ? '' : '<span class="fuhow ' + ph.kind + '">' + ph.tip + '</span>'), btns);
+    }
+    var lab = f.ni ? 'not interested' : f.stage === 'D' ? 'closed ✓' : f.status === 'stopped' ? 'stopped' : 'all follow-ups done';
+    btns = '';
+    return row(f, 'follow', stageOf(f) + ' · ' + lab + ' · ' + total + ' follow-up' + (total === 1 ? '' : 's') + ' · outreach ' + dayLbl(f.started) + srcMail(f), btns);
+  }
+  function todoRow(t) {
+    return row(t, 'todo', 'added ' + dayLbl(t.added) + srcMail(t), '');
+  }
+  var lastTabsHtml = '';
+  function paintLists() {
+    var now = Date.now(), html = '', fl = TSA.followList(), td = TSA.todoList(), q = lstQ.trim().toLowerCase();
+    var cnt = { due: TSA.followDue(now).length, todo: td.length, 'new': TSA.newVideoEntries().length };
+    ['A', 'wait', 'B', 'C', 'D', 'ni'].forEach(function (t) { cnt[t] = fl.filter(function (f) { return inTab(f, t); }).length; });
+    var th = STAGE_TABS.map(function (t) {
+      return '<button type="button" class="ghost' + (!q && t[0] === lstTab ? ' on' : '') + (t[0] === 'due' && cnt.due ? ' hot' : '') + '" data-t="' + t[0] + '">' + t[1] + ' <i class="tcount">' + cnt[t[0]] + '</i></button>';
+    }).join('');
+    if (th !== lastTabsHtml) { $('lstTabs').innerHTML = th; lastTabsHtml = th; }
+    if (q) {
+      var terms = q.split(/\s+/), hit = function (x, k) { var h = searchText(x, k); return terms.every(function (w) { return h.indexOf(w) >= 0; }); };
+      var res = td.filter(function (x) { return hit(x, 'todo'); }).map(function (x) { return todoRow(x); })
+        .concat(fl.filter(function (x) { return hit(x, 'follow'); }).sort(function (a, b) { return (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || a.due - b.due; }).map(function (f) { return followRow(f, now); }));
+      html = '<p class="muted lstinfo">' + res.length + ' result' + (res.length === 1 ? '' : 's') + ' for “' + esc(lstQ.trim()) + '” in every list</p>' + (res.length ? res.join('') : '<p class="muted">Nobody matches. Clear the box to go back to the tabs.</p>');
+    } else if (lstTab === 'due') {
+      var act = TSA.followDue(now);
+      html = act.length ? act.map(function (f) { return followRow(f, now); }).join('') : '<p class="muted">Nothing due now. 🎉 Follow-ups from every stage show up here when their day comes.</p>';
+    } else if (lstTab === 'new') {
+      var ne = TSA.newVideoEntries().map(function (x) { return { x: x, t: TSA.newVideos(x)[0].published }; }).sort(function (a, b) { return b.t - a.t; });
+      html = ne.length ? ne.map(function (o) { var isT = !o.x.stage; return isT ? todoRow(o.x) : followRow(o.x, now); }).join('') : '<p class="muted">No new videos from the creators in your lists. ' + (TSA.feedChecked() ? '' : 'Install the <b>Timer New Videos</b> script and press 🎬 Check videos.') + '</p>';
+    } else if (lstTab === 'todo') {
+      html = '<form id="todoForm" class="todoform"><input id="tdName" type="text" maxlength="120" placeholder="Name"><input id="tdUrl" type="text" maxlength="300" placeholder="Channel link"><input id="tdNote" type="text" maxlength="1000" placeholder="Note (optional)"><select id="tdSrc" aria-label="Source"><option value="">Source (auto)</option>' + TSA.pipeSources().map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '</select><button class="primary" type="submit">Add</button></form>' +
+        (td.length ? td.map(todoRow).join('') : '<p class="muted">Nobody on the list. The YouTube userscript adds channels here, or add one above.</p>');
+    } else {
+      var list = fl.filter(function (f) { return inTab(f, lstTab); }).sort(function (a, b) { return (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || (a.status === 'active' ? a.due - b.due : (b.log[b.log.length - 1] || b.started) - (a.log[a.log.length - 1] || a.started)); });
+      html = list.length ? list.map(function (f) { return followRow(f, now); }).join('') : '<p class="muted">Nobody in ' + esc((STAGE_TABS.filter(function (t) { return t[0] === lstTab; })[0] || ['', ''])[1]) + ' yet.</p>';
+    }
+    var key = q ? 'q:' + q : lstTab;
+    if (html === lastLstHtml && key === lastLstTab) return;   // nothing changed: do not rebuild (it would drop the typing focus)
+    var ae = document.activeElement, keep = null;
+    if (ae && $('lstBody').contains(ae) && ae.id) keep = { id: ae.id, v: ae.value, a: ae.selectionStart, b: ae.selectionEnd };
+    var vals = { tdName: $('tdName') ? $('tdName').value : '', tdSrc: $('tdSrc') ? $('tdSrc').value : '', tdUrl: $('tdUrl') ? $('tdUrl').value : '', tdNote: $('tdNote') ? $('tdNote').value : '' };
+    lastLstHtml = html; lastLstTab = key;
+    $('lstBody').innerHTML = html;
+    if ($('tdName')) { $('tdSrc').value = vals.tdSrc; $('tdName').value = vals.tdName; $('tdUrl').value = vals.tdUrl; $('tdNote').value = vals.tdNote; }
+    if (keep && $(keep.id)) { var el = $(keep.id); el.focus(); try { el.setSelectionRange(keep.a, keep.b); } catch (e) {} }
+  }
+  var lastLstHtml = '', lastLstTab = '';
+  (function () {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.id = 'lstBtn'; b.textContent = '📋 Outreach lists';
+    $('tools').appendChild(b);
+    var open = function (tab) { tab = tab === 'follow' ? 'due' : tab === 'done' ? 'D' : tab; if (tab) { lstTab = tab; lstQ = ''; $('lstSearch').value = ''; } lastLstHtml = ''; paintLists(); if (!$('lstDlg').open) $('lstDlg').showModal(); };
+    $('lstSearch').addEventListener('input', function () { lstQ = this.value; paintLists(); });
+    $('lstSearch').addEventListener('keydown', function (e) { if (e.key === 'Escape' && this.value) { e.stopPropagation(); e.preventDefault(); this.value = ''; lstQ = ''; paintLists(); } });
+    b.addEventListener('click', function () { open(); });
+    $('lstClose').addEventListener('click', function () { $('lstDlg').close(); });
+    $('lstTabs').addEventListener('click', function (e) { var t = e.target.closest('button'); if (t) { lstTab = t.dataset.t; lstQ = ''; $('lstSearch').value = ''; paintLists(); } });
+    $('lstDlg').addEventListener('click', function (e) {
+      var t = e.target.closest('button'); if (!t) { if (e.target === $('lstDlg')) $('lstDlg').close(); return; }
+      var d = t.dataset;
+      if (d.vids) { openLinks(d.vids, true); return; }
+      if (d.vidsSeen) { TSA.feedSeenNow(d.vidsSeen); S = TSA.get(); lastLstHtml = ''; renderFollow(); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); return; }
+      if (d.links) { openLinks(d.links); return; }
+      if (d.edit) { openEdit(d.edit); return; }
+      if (d.fuDone) TSA.followDone(d.fuDone); else if (d.fuAdv) TSA.pipeAdvance(d.fuAdv); else if (d.fuNi) TSA.pipeNotInterested(d.fuNi, true); else if (d.fuStop) TSA.followStop(d.fuStop, 'stopped'); else if (d.fuReact) TSA.pipeNotInterested(d.fuReact, false);
+      else if (d.tdDel) TSA.removeTodo(d.tdDel);
+      else if (d.tdReach) { var it = TSA.todoList().filter(function (x) { return x.id === d.tdReach; })[0]; if (it) askWhen(it); return; }
+      else return;
+      S = TSA.get(); renderFollow();
+    });
+    /* edit popup */
+    var closeEd = function () { $('edDlg').close(); lastLstHtml = ''; S = TSA.get(); renderOutreach(Date.now()); renderFollow(); };
+    $('edDlg').addEventListener('click', function (e) {
+      if (e.target === $('edDlg')) return;   // (clicking outside is handled by the generic popup rule)
+      var t = e.target.closest('button'); if (!t) return;
+      var d = t.dataset;
+      if (d.editCancel) { $('edDlg').close(); return; }
+      if (d.editDel) {
+        var fm = t.closest('form'), kind = fm.dataset.kind, sc = $('edScore') && $('edScore').checked;
+        if (!confirm('Delete this entry completely?' + (sc ? '\nIts +1 will also be removed from the outreach score.' : ''))) return;
+        if (kind === 'follow') TSA.removeFollow(d.editDel, sc); else TSA.removeTodo(d.editDel);
+        closeEd();
+      }
+    });
+    $('edDlg').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'edNote' && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); }
+    });
+    $('edDlg').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var fm = e.target, v = { name: $('edName').value, url: $('edUrl').value, note: $('edNote').value, email: $('edEmail').value, source: $('edSource').value }, ok;
+      if (fm.dataset.kind === 'follow') {
+        var ts = function (id) { var dd = $(id).value.split('-'); return dd.length === 3 ? new Date(+dd[0], +dd[1] - 1, +dd[2], 12).getTime() : 0; };
+        v.started = ts('edDate'); v.atB = ts('edAtB'); v.atC = ts('edAtC'); v.atD = ts('edAtD'); v.stage = $('edStage').value;
+        v.nA = $('edNA').value; v.nB = $('edNB').value; v.nC = $('edNC').value; v.ni = $('edNi').checked; v.status = $('edStop').checked ? 'stopped' : 'active';
+        ok = TSA.editFollow(fm.dataset.id, v);
+      } else ok = TSA.editTodo(fm.dataset.id, v);
+      if (!ok) { showNotice('Give it a name or a link.'); return; }
+      closeEd();
+    });
+    /* "Outreached ✓": ask when it happened (default now), then count it at that time */
+  var whenItem = null;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function localStamp(ms) { var d = new Date(ms); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function askWhen(it) {
+    /* no question any more: it counts as outreached right now */
+    var wasLinks = linksFor && linksFor === it.id;
+    TSA.markReached(it.name, it.url, Date.now(), {});
+    S = TSA.get(); renderOutreach(Date.now()); renderFollow();
+    if (wasLinks) $('linksDlg').close();
+  }
+  $('whenDlg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ago]'); if (!b) return;
+    var now = new Date(); now.setDate(now.getDate() - (+b.dataset.ago)); if (+b.dataset.ago === 0) now = new Date();
+    $('whenInput').value = localStamp(now.getTime());
+  });
+  $('whenDlg').addEventListener('close', function () {
+    if (this.returnValue !== 'save' || !whenItem) { whenItem = null; return; }
+    var ts = new Date($('whenInput').value).getTime(); if (!(ts > 0) || ts > Date.now()) ts = Date.now();
+    var wasLinks = linksFor && linksFor === whenItem.id, wi = whenItem;
+    TSA.markReached(whenItem.name, whenItem.url, ts, {}); whenItem = null;
+    S = TSA.get(); renderOutreach(Date.now()); renderFollow();
+    if (wasLinks) $('linksDlg').close();
+  });
+  $('lstDlg').addEventListener('submit', function (e) {
+      if (e.target.id !== 'todoForm') return; e.preventDefault();
+      if (TSA.addTodo($('tdName').value, $('tdUrl').value, Date.now(), $('tdNote').value, { source: $('tdSrc') ? $('tdSrc').value : '' })) { $('tdName').value = ''; $('tdUrl').value = ''; $('tdNote').value = ''; S = TSA.get(); renderFollow(); }
+    });
+    /* channels sent by the YouTube userscript */
+    window.addEventListener('message', function (e) {
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'lead') return;
+      if (TSA.leadFromScript(m)) {
+        S = TSA.get(); renderOutreach(Date.now()); renderFollow();
+        showNotice((m.kind === 'done' ? '+1 outreach and follow-ups started for ' : 'Added to “To reach out”: ') + (m.name || m.url));
+        window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'lead-ok', id: m.id }, location.origin);
+      }
+    });
+    /* 🎬 new videos: the Timer New Videos userscript sends each channel's latest videos */
+    var feedState = '';
+    var paintFeedMsg = function () {
+      var at = TSA.feedChecked(), m = $('feedMsg'); if (!m) return;
+      m.textContent = feedState || (at ? 'Videos checked ' + new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + (dkey(at) !== dkey(Date.now()) ? ', ' + vDate(at) : '') : 'Videos not checked yet');
+    };
+    window.addEventListener('message', function (e) {
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'feed') return;
+      feedState = m.running ? 'Checking videos ' + (m.progress || '…') : (m.errors ? m.errors + ' channel' + (m.errors === 1 ? '' : 's') + ' could not be checked' : '');
+      if (TSA.setFeed(m)) { S = TSA.get(); lastLstHtml = ''; renderFollow(); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); }
+      paintFeedMsg();
+    });
+    $('feedBtn').addEventListener('click', function () {
+      feedState = 'Asking the script…'; paintFeedMsg();
+      window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'feed-check' }, location.origin);
+      setTimeout(function () { if (feedState === 'Asking the script…') { feedState = 'No answer: install or enable the Timer New Videos script.'; paintFeedMsg(); } }, 2500);
+    });
+    paintFeedMsg();
+    window.addEventListener('message', function (e) {   // profile pictures sent by the YouTube userscript
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'pics') return;
+      if (TSA.setPics(m.pics)) { S = TSA.get(); lastLstHtml = ''; renderFollow(); }
+    });
+    window.addEventListener('message', function (e) {   // 💬 button on the capsule: link a web page (an AI chat) to a channel
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'chat-link') return;
+      var ok = m.op === 'remove' ? TSA.unlinkChat(m.id, m.url) : TSA.linkChat(m.id, m.url, m.title, { icon: m.icon, kind: m.kind });
+      S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
+      window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'chat-link-ok', qid: m.qid, ok: ok }, location.origin);
+    });
+    window.addEventListener('message', function (e) {   // a note written on the YouTube pill
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'note-add') return;
+      if (TSA.addNoteByKeys(m.keys, m.text)) {
+        S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
+        showNotice('Note added to the creator');
+        window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'note-ok', qid: m.qid }, location.origin);
+      }
+    });
+    window.addEventListener('message', function (e) {   // links found on a YouTube About page
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'links-add') return;
+      var ok = TSA.addLinksByKeys(m.keys, m.links); S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
+      window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'links-add-ok', qid: m.qid, ok: ok }, location.origin);
+    });
+    /* 📁 Links popup: everything linked to one creator */
+    var linksFor = '', linkEdit = '', hostOf = function (u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
+    var KIND_LABEL = { chat: 'AI chat', job: 'Job page', site: 'Website', social: 'Social', video: 'YouTube', mail: 'Gmail', other: 'Other' };
+    var shortDay = function (ms) { var d = new Date(ms); return d.getDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()] + ' ' + d.getFullYear(); };
+    /* status buttons at the top of the popup, so an outreach can be marked without closing it */
+    function paintLinkActions(x) {
+      var isTodo = !x.stage && !TSA.followList().some(function (y) { return y.id === x.id; });
+      var b = function (cls, key, label, title) { return '<button type="button" class="' + cls + '" data-lk-act="' + key + '" title="' + esc(title) + '">' + label + '</button>'; };
+      var html = '', now = Date.now();
+      if (isTodo) html = b('primary', 'reach', 'Outreached ✓', 'You sent the first message: counts it as outreached today and starts the follow-up reminders (day 1, then every 2 days)') + b('ghost', 'todo-del', 'Remove', 'Remove from To reach out');
+      else {
+        var order = ['A', 'B', 'C', 'D'], at = order.indexOf(x.stage), L = x.stage === 'A' ? x.log : x.stage === 'B' ? x.logB : x.logC;
+        var stg = [['B', 'Replied ✓', 'They answered you. Moves to Replied and starts that stage\'s own follow-up reminders.'], ['C', 'Pitched ✓', 'You sent your offer or quote. Moves to Pitched and starts its follow-up reminders.'], ['D', 'Closed ✓', 'They said yes: the client is won. Moves to Closed and stops reminders.']];
+        var btn = function (cls, key, label, title, off) { return '<button type="button" class="' + cls + '"' + (key ? ' data-lk-act="' + key + '"' : '') + (off ? ' disabled style="opacity:.4;cursor:not-allowed"' : '') + ' title="' + esc(title) + '">' + label + '</button>'; };
+        var active = x.status === 'active';
+        if (active) html += btn('primary', 'done', 'Followed up', 'You sent a follow-up message now. Logs it and sets the next reminder (closes this popup).');
+        stg.forEach(function (g) {
+          var passed = order.indexOf(g.g || g[0]) <= at;
+          html += btn('ghost', passed ? '' : 'adv:' + g[0], g[1], passed ? 'Already reached this stage (or beyond)' : g[2], passed);
+        });
+        if (active) html += btn('ghost', 'ni', 'Not interested', 'They said no (or never will). Stops reminders and moves to Not interested.', !!x.ni) + btn('ghost', 'stop', 'Stop', 'Stop the reminders for this creator without marking a reply. Reopen brings them back.');
+        else if (x.ni || x.status === 'stopped') html += btn('ghost', 'react', 'Reopen', 'Put it back into Follow-ups');
+        html += '<span class="muted lkstate">' + TSA.STAGE_LABEL[x.stage] + (x.ni ? ' · not interested' : active ? ' · ' + (TSA.followPhase(x).kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[x.stage] + ' follow-ups' : '<span class="fuphase ' + TSA.followPhase(x).kind + '">' + TSA.followPhase(x).tag + '</span>') + ' · ' + (x.due <= now ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(x.due)) : x.stage === 'D' ? ' · closed' : x.status === 'stopped' ? ' · stopped' : ' · reminders finished') + '</span>';
+      }
+      $('lkActions').innerHTML = html;
+    }
+    /* 🎬 videos of this creator: collapsed by default; new ones first (green dot), then the latest 3 older (greyed) */
+    var vidsOpen = false;
+    function paintVids(x) {
+      var box = $('linksVids'), all = TSA.videosFor(x);
+      $('lkSeenAll').hidden = !TSA.newVideos(x).length;
+      if (!all.length) { box.innerHTML = ''; return; }
+      var nv = TSA.newVideos(x), old = TSA.olderVideos(x, 3), vrow = function (v, isNew) {
+        return '<div class="vrow' + (isNew ? ' new' : '') + '"><a class="vthumb" data-vid="' + v.id + '" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></a>' +
+          '<div class="vmain"><a data-vid="' + v.id + '" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener"><b>' + (isNew ? '<span class="vdot" title="New"></span>' : '') + esc(v.title || v.id) + '</b></a><div class="muted">' + vAgo(v.published) + '</div></div></div>';
+      };
+      box.innerHTML = '<div class="vidsec' + (nv.length ? ' hasnew' : '') + '"><button type="button" class="vidhead" data-vids-toggle="1" aria-expanded="' + vidsOpen + '"><span>' + (vidsOpen ? '▾' : '▸') + '</span> 🎬 ' + (nv.length ? '<b>New videos (' + nv.length + ')</b>' : 'Latest videos') + '</button>' +
+        (vidsOpen ? '<div class="vidlist">' + nv.map(function (v) { return vrow(v, true); }).join('') + old.map(function (v) { return vrow(v, false); }).join('') +
+          '</div>' : '') + '</div>';
+    }
+    function paintLinks() {
+      var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0];
+      if (!x) { $('linksDlg').close(); return; }
+      $('linksHead').innerHTML = '<h2>ℹ️ ' + esc(x.name || 'Creator') + '</h2><div class="lrow" style="border-top:0">' + '<div class="lmain">' + leadHtml(x) + noteHtml(x) + '</div>' +
+        '<div class="lbtns">' + (/^https?:\/\//i.test(x.url || '') ? '<a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open channel ↗</a>' : '') + '</div></div>';
+      paintLinkActions(x); paintVids(x);
+      var cs = TSA.chatsOf(x), gm = TSA.gmailFor(x);
+      var gmRow = function (q, url, extra) {
+        return '<div class="linkrow gmrow" ' + (url ? 'data-url="' + esc(url) + '"' : 'data-virtual="1"') + '><span class="fav" data-l="✉️"></span><div class="lkmain"><div class="muted">' + extra + '</div>' +
+          '<div class="gmbox"><span class="muted gmpre">mail.google.com/mail/u/' + TSA.gmailU() + '/#search/</span><input type="text" class="gmq" maxlength="200" value="' + esc(q) + '" aria-label="Gmail search"></div></div>' +
+          '<div class="lbtns"><a class="ghost chatlink" data-gm-open="1" href="' + esc(TSA.gmailUrl(q)) + '" target="_blank" rel="noopener" title="Middle-click or Ctrl+click opens it in a background tab">Search Gmail ↗</a>' + (url ? '<button type="button" class="ghost" data-lk-del="' + esc(url) + '" title="Remove this link">✕</button>' : '') + '</div></div>';
+      };
+      var mails = cs.filter(function (c) { return c.kind === 'mail' && c.q != null; });
+      var gmHtml = gmRow(gm.q, '', '✉️ Find their email in Gmail <span class="gmacct">account /u/<input type="number" id="gmU" min="0" max="19" value="' + TSA.gmailU() + '" aria-label="Gmail account number"></span>') +
+        mails.map(function (c) { return gmRow(c.q, c.url, '✉️ Gmail search for the email you clipped · ' + shortDay(c.ts)); }).join('');
+      cs = cs.filter(function (c) { return !(c.kind === 'mail' && c.q != null); });
+      var ytHtml = '';
+      if (/^https?:\/\//i.test(x.url || '')) {
+        var isYt = /(^|\.)youtube\.com$|(^|\.)youtu\.be$/i.test(hostOf(x.url));
+        ytHtml = '<div class="linkrow gmrow ytrow" data-virtual="1"><span class="fav" data-l="' + (isYt ? '▶️' : '🔗') + '"></span><div class="lkmain"><div class="muted">' + (isYt ? '▶️ Their YouTube channel' : '🔗 Their channel link') + '</div>' +
+          '<div class="gmbox"><span class="muted gmpre ytpre">' + esc(String(x.url).replace(/^https?:\/\/(www\.)?/i, '')) + '</span></div></div>' +
+          '<div class="lbtns"><a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (isYt ? 'Open YouTube ↗' : 'Open channel ↗') + '</a><button type="button" class="ghost" data-yt-copy="1" title="Copy the channel link">Copy</button></div></div>';
+      }
+      $('linksBody').innerHTML = ytHtml + gmHtml + (cs.length ? cs.map(function (c) {
+        var ic = TSA.linkIcon(c), em = TSA.KIND_EMOJI[c.kind] || '🔗';
+        if (linkEdit === c.url) return '<form class="lkedit linkrow" data-url="' + esc(c.url) + '"><label>Label<input id="lkTitle" type="text" maxlength="120" value="' + esc(c.title || '') + '"></label>' +
+          '<label>Type<select id="lkKind">' + Object.keys(KIND_LABEL).map(function (k) { return '<option value="' + k + '"' + (k === (c.kind || 'other') ? ' selected' : '') + '>' + TSA.KIND_EMOJI[k] + ' ' + KIND_LABEL[k] + '</option>'; }).join('') + '</select></label>' +
+          '<label>Note<textarea id="lkNote" rows="2" maxlength="1000" placeholder="Short note about this link">' + esc(c.note || '') + '</textarea></label>' +
+          '<div class="lbtns"><button class="primary" type="submit">Save</button><button type="button" class="ghost" data-lk-cancel="1">Cancel</button></div></form>';
+        return '<div class="linkrow">' + (c.thumb ? '<a class="lkthumb" href="' + esc(c.url) + '" target="_blank" rel="noopener"><img src="' + esc(c.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></a>' : '') + '<span class="fav" data-l="' + em + '">' + (ic ? '<img src="' + esc(ic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span>' +
+          '<div class="lkmain"><a href="' + esc(c.url) + '" target="_blank" rel="noopener"><b>' + esc(c.title || hostOf(c.url)) + '</b></a>' +
+          '<div class="muted">' + em + ' ' + esc(KIND_LABEL[c.kind] || 'Link') + ' · ' + esc(hostOf(c.url)) + ' · linked ' + shortDay(c.ts) + (c.published ? ' · published ' + shortDay(c.published) : '') + (c.commented ? ' · commented ' + shortDay(c.commented) : '') + '</div>' + (c.note ? '<div class="lnote" style="margin-left:0">' + esc(c.note).replace(/\n/g, '<br>') + '</div>' : '') + '</div>' +
+          '<div class="lbtns"><a class="ghost chatlink" href="' + esc(c.url) + '" target="_blank" rel="noopener" title="Middle-click or Ctrl+click opens it in a background tab">Open ↗</a>' +
+          '<button type="button" class="ghost' + (c.pin ? ' on' : '') + '" data-lk-pin="' + esc(c.url) + '" title="' + (c.pin ? 'Pinned: click to unpin' : 'Pin to the top') + '">📌</button>' +
+          '<button type="button" class="ghost" data-lk-edit="' + esc(c.url) + '">✏️</button><button type="button" class="ghost" data-lk-del="' + esc(c.url) + '" title="Remove this link">✕</button></div></div>';
+      }).join('') : '<p class="muted">Nothing else linked yet. On any page, use the 📁 button on the timer capsule and pick this creator.</p>');
+    }
+    function openLinks(id, expand) { linksFor = id; linkEdit = ''; vidsOpen = !!expand; $('lkMsg').textContent = ''; paintLinks(); if (!$('linksDlg').open) $('linksDlg').showModal(); }
+    var em = /#edit=([\w-]+)/.exec(location.hash);   // the ✏️ button of the Outreach page
+    if (em) { openEdit(em[1]); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+    var lm = /[?&]links=([^&]+)/.exec(location.search);   // the 📁 Links button of the YouTube pill
+    if (lm) {
+      var lk = lm[1]; try { lk = decodeURIComponent(lk); } catch (e) {}
+      var lid = TSA.entryIdByKeys([lk]);
+      if (lid) openLinks(lid, /[?&]vids=1/.test(location.search)); else showNotice('That creator is not in your lists yet.');
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+    }
+    $('linksVids').addEventListener('click', function (e) {
+      var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!x) return;
+      var t = e.target.closest('button');
+      if (t && t.dataset.vidsToggle) { vidsOpen = !vidsOpen; paintVids(x); return; }
+    });
+    $('lkSeenAll').addEventListener('click', function () {
+      if (!linksFor) return; TSA.feedSeenNow(linksFor); S = TSA.get(); lastLstHtml = ''; renderFollow(); paintLinks();
+      window.dispatchEvent(new CustomEvent('tsa-videos-changed'));
+    });
+    window.addEventListener('tsa-open-links', function (e) { if (e.detail && e.detail.id) openLinks(e.detail.id, true); });
+    window.addEventListener('tsa-videos-changed', function () { S = TSA.get(); lastLstHtml = ''; renderFollow(); if ($('linksDlg').open) paintLinks(); });
+    var vidClick = function (e) {   // opening a video marks just that video as seen (the link still opens normally)
+      var a = e.target.closest('a[data-vid]'); if (!a) return;
+      if (TSA.markVideoSeen(a.dataset.vid)) setTimeout(function () { S = TSA.get(); lastLstHtml = ''; renderFollow(); var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (x) paintVids(x); }, 0);
+    };
+    $('linksVids').addEventListener('click', vidClick); $('linksVids').addEventListener('auxclick', vidClick);
+    var linksOf = function () { var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; return x ? TSA.chatsOf(x) : []; };
+    $('linksClose').addEventListener('click', function () { $('linksDlg').close(); });
+    $('linksDlg').addEventListener('close', function () { linksFor = ''; linkEdit = ''; });
+    $('lkOpenAll').addEventListener('click', function () { var l = linksOf(); l.forEach(function (c) { window.open(c.url, '_blank', 'noopener'); }); $('lkMsg').textContent = l.length > 1 ? 'If only one tab opened, allow pop-ups for this site.' : ''; });
+    $('lkCopyAll').addEventListener('click', function () {
+      var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!x) return;
+      var t = (x.name || 'Creator') + (x.url ? '\n' + x.url : '') + (x.note ? '\nNote: ' + x.note : '') + '\n\n' + linksOf().map(function (c) { return '- ' + (c.title || hostOf(c.url)) + ' (' + (KIND_LABEL[c.kind] || 'Link') + '): ' + c.url + (c.note ? ' – ' + c.note : ''); }).join('\n');
+      var done = function (ok) { $('lkMsg').textContent = ok ? 'Copied ✓' : 'Could not copy'; };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { done(true); }, function () { done(false); }); else done(false);
+    });
+    $('linksDlg').addEventListener('click', function (e) {
+      var t = e.target.closest('button'); if (!t) { if (e.target === $('linksDlg')) $('linksDlg').close(); return; }
+      var d = t.dataset, upd = function () { S = TSA.get(); lastLstHtml = ''; renderFollow(); paintLinks(); };
+      if (d.lkAct) {
+        var ent = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!ent) return;
+        var msg = '';
+        if (d.lkAct === 'reach') { askWhen(ent); return; }
+        if (d.lkAct === 'todo-del') { TSA.removeTodo(ent.id); S = TSA.get(); lastLstHtml = ''; renderFollow(); $('linksDlg').close(); return; }
+        if (d.lkAct === 'done') { TSA.followDone(ent.id); S = TSA.get(); lastLstHtml = ''; renderFollow(); $('linksDlg').close(); showNotice('Follow-up logged ✓'); return; }
+        else if (/^adv:/.test(d.lkAct)) { var tg = d.lkAct.slice(4), g = 0; while (g++ < 4) { var cur = TSA.followList().filter(function (y) { return y.id === ent.id; })[0]; if (!cur || cur.stage === tg || cur.stage === 'D') break; TSA.pipeAdvance(ent.id); } msg = 'Moved to ' + TSA.STAGE_LABEL[tg] + ' ✓'; }
+        else if (d.lkAct === 'ni') { TSA.pipeNotInterested(ent.id, true); msg = 'Marked not interested'; }
+        else if (d.lkAct === 'stop') { TSA.followStop(ent.id, 'stopped'); msg = 'Stopped'; }
+        else if (d.lkAct === 'react') { TSA.pipeNotInterested(ent.id, false); msg = 'Reopened ✓'; }
+        upd(); $('lkMsg').textContent = msg; return;
+      }
+      if (d.ytCopy) { var xx = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (xx && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(xx.url).then(function () { $('lkMsg').textContent = 'Channel link copied ✓'; }, function () { $('lkMsg').textContent = 'Could not copy'; }); return; }
+      if (d.lkPin) { var c = linksOf().filter(function (z) { return z.url === d.lkPin; })[0]; TSA.pinLink(linksFor, d.lkPin, !(c && c.pin)); upd(); }
+      else if (d.lkDel) { if (confirm('Remove this link from the creator?')) { TSA.unlinkChat(linksFor, d.lkDel); upd(); } }
+      else if (d.lkEdit) { linkEdit = d.lkEdit; paintLinks(); var ti = $('lkTitle'); if (ti) ti.focus(); }
+      else if (d.lkCancel) { linkEdit = ''; paintLinks(); }
+      else if (d.gmOpen) { openGmail(t.closest('.gmrow')); }
+    });
+    function openGmail(row) {
+      var inp = row.querySelector('.gmq'); saveGmail(row);
+      if (!inp.value.trim()) { var ent = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; inp.value = TSA.gmailQuery(ent && ent.name); }
+      if (!inp.value.trim()) { $('lkMsg').textContent = 'Type something to search for'; inp.focus(); return; }
+      syncGmailLink(row);
+      window.open(TSA.gmailUrl(inp.value), '_blank', 'noopener');
+    }
+    function saveGmail(row) {
+      var v = row.querySelector('.gmq').value;
+      if (row.dataset.virtual) TSA.setGmailQ(linksFor, v); else TSA.editLink(linksFor, row.dataset.url, { q: v });
+      S = TSA.get();
+    }
+    $('linksDlg').addEventListener('change', function (e) {
+      var t = e.target;
+      /* no repaint here: replacing the Gmail link while you click it would lose the click (and a middle-click) */
+      if (t.classList.contains('gmq')) { saveGmail(t.closest('.gmrow')); lastLstHtml = ''; }
+      else if (t.id === 'gmU') {
+        TSA.setGmailU(t.value); S = TSA.get(); lastLstHtml = '';
+        $('linksBody').querySelectorAll('.gmrow').forEach(function (r) { syncGmailLink(r); });
+      }
+    });
+    function syncGmailLink(row) {
+      var a = row.querySelector('a[data-gm-open]'), inp = row.querySelector('.gmq'); if (!a || !inp) return;
+      a.href = TSA.gmailUrl(inp.value);
+      var pre = row.querySelector('.gmpre'); if (pre) pre.textContent = 'mail.google.com/mail/u/' + TSA.gmailU() + '/#search/';
+    }
+    $('linksDlg').addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('gmq')) syncGmailLink(e.target.closest('.gmrow')); });
+    function gmLinkClick(e) {   // always build the URL from the box at click time (never a stale or blank href)
+      var a = e.target.closest && e.target.closest('a[data-gm-open]'); if (!a || (e.type === 'auxclick' && e.button !== 1)) return;
+      e.preventDefault(); openGmail(a.closest('.gmrow'));
+    }
+    $('linksDlg').addEventListener('click', gmLinkClick);
+    $('linksDlg').addEventListener('auxclick', gmLinkClick);
+    $('linksDlg').addEventListener('mousedown', function (e) {   // remember the text just before the link is clicked (left or middle button)
+      var a = e.target.closest && e.target.closest('a[data-gm-open]'); if (a) saveGmail(a.closest('.gmrow'));
+    });
+    $('linksDlg').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('gmq')) { e.preventDefault(); openGmail(e.target.closest('.gmrow')); }
+    });
+    $('linksDlg').addEventListener('submit', function (e) {
+      var f = e.target; if (!f.classList.contains('lkedit')) return; e.preventDefault();
+      TSA.editLink(linksFor, f.dataset.url, { title: $('lkTitle').value, kind: $('lkKind').value, note: $('lkNote').value });
+      linkEdit = ''; S = TSA.get(); lastLstHtml = ''; renderFollow(); paintLinks();
+    });
+    (function () {   // the bookmarklet (drag it to the bookmarks bar)
+      var base = location.origin + location.pathname.replace(/[^\/]*$/, '');
+      var code = "(function(){var s=String(window.getSelection?window.getSelection():'');if(!s){var e=document.activeElement;if(e&&e.selectionStart!=null)s=e.value.slice(e.selectionStart,e.selectionEnd)}s=s.trim().slice(0,1000);if(!s){alert('Select some text first');return}var d={t:s,u:location.href.slice(0,400),ti:document.title.slice(0,120)};window.open('" + base + "#clip='+encodeURIComponent(JSON.stringify(d)),'tsaclip','width=520,height=700')})();";
+      var a = $('clipBm'); if (a) { a.href = 'javascript:' + code; a.addEventListener('click', function (e) { e.preventDefault(); }); }
+    })();
+    /* 📎 clip: the bookmarklet opens this page with #clip={t:text,u:page,ti:title}; pick a channel, the text becomes a note line */
+    (function () {
+      var m = /^#clip=(.*)$/.exec(location.hash), clip = null, pick = '';
+      if (!m) return;
+      try { clip = JSON.parse(decodeURIComponent(m[1])); } catch (e) { return; }
+      if (!clip || typeof clip.t !== 'string') return;
+      var EMAIL = /[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i, dlg = $('clipDlg');
+      var src = /^https?:\/\//i.test(clip.u || '') ? String(clip.u).slice(0, 400) : '';
+      var paintList = function () {
+        var q = $('clipSearch').value.trim().toLowerCase(), all = TSA.todoList().map(function (x) { return { x: x, g: 'To reach out' }; })
+          .concat(TSA.followList().map(function (x) { return { x: x, g: x.status === 'active' ? 'Follow-ups' : 'Finished' }; })), out = '', last = '';
+        ['To reach out', 'Follow-ups', 'Finished'].forEach(function (g) {
+          var rows = all.filter(function (r) { return r.g === g && (!q || (r.x.name || r.x.url || '').toLowerCase().indexOf(q) >= 0); });
+          if (!rows.length) return;
+          out += '<div class="cliphd">' + g + '</div>' + rows.map(function (r) { return '<button type="button" class="clipitem' + (r.x.id === pick ? ' sel' : '') + '" data-id="' + r.x.id + '">' + esc(r.x.name || r.x.url) + '</button>'; }).join('');
+        });
+        $('clipList').innerHTML = out || '<p class="muted" style="padding:8px">No channels found.</p>';
+      };
+      var paintMail = function () {
+        var em = EMAIL.exec($('clipText').value); $('clipMailRow').hidden = !em;
+        if (em) $('clipMailTxt').textContent = 'It has an email: also add a Gmail search link for ' + em[0];
+      };
+      $('clipText').value = clip.t.slice(0, 1000); paintMail();
+      if (src) { $('clipSrcRow').hidden = false; $('clipSrcTxt').textContent = 'Also link the page it came from' + (clip.ti ? ' (' + String(clip.ti).slice(0, 50) + ')' : ''); }
+      $('clipText').addEventListener('input', paintMail);
+      $('clipSearch').addEventListener('input', paintList);
+      $('clipList').addEventListener('click', function (e) { var b = e.target.closest('[data-id]'); if (b) { pick = b.dataset.id; paintList(); } });
+      var done = function () { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} };
+      $('clipCancel').addEventListener('click', function () { dlg.close(); done(); if (window.opener) window.close(); });
+      $('clipSave').addEventListener('click', function () {
+        var text = $('clipText').value.trim(), em = EMAIL.exec(text);
+        if (!text) { $('clipMsg').textContent = 'The text is empty.'; return; }
+        if (!pick) { $('clipMsg').textContent = 'Pick a channel first.'; return; }
+        TSA.addNoteLine(pick, text);
+        if (em && $('clipMail').checked && !$('clipMailRow').hidden) TSA.linkMail(pick, em[0]);
+        if (src && $('clipSrc').checked) TSA.linkChat(pick, src, clip.ti || '');
+        S = TSA.get(); lastLstHtml = ''; renderFollow();
+        var it = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === pick; })[0];
+        $('clipMsg').textContent = 'Added to ' + (it ? it.name || it.url : 'the channel') + ' ✓'; $('clipSave').disabled = true; done();
+        setTimeout(function () { if (window.opener) window.close(); else dlg.close(); }, 1200);
+      });
+      paintList(); dlg.showModal(); $('clipText').focus();
+    })();
+    window.addEventListener('tsa-open-lists', function (e) { open((e.detail && e.detail.tab) || 'todo'); });
+    window.addEventListener('tsa-open-lists-default', function () { open(); });
+    if (/#(todo|follow|done|new)\b/.test(location.hash)) { open(location.hash === '#follow' ? 'due' : location.hash === '#done' ? 'D' : location.hash === '#new' ? 'new' : 'todo'); }
+    renderFollow(); setInterval(renderFollow, 60000);
+  })();
+
+  /* ---------- Daily ask ---------- */
+  (function () {
+    var tab = 'today', F = { pid: '', why: '', ask: '', msg: '', manual: false, flash: '' }, editing = '', replyFor = '';
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.id = 'askBtn'; b.textContent = '🎯 Daily ask';
+    $('tools').appendChild(b);
+    var first = function (n) { return String(n || '').trim().split(/\s+/)[0] || 'there'; };
+    var when = function (ms) { var d = new Date(ms); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + clock(ms); };
+    var changed = function () { window.dispatchEvent(new Event('tsa-ask-changed')); };
+    var linkOf = function (u) { u = String(u || '').trim(); if (!u) return ''; return /^https?:\/\//i.test(u) ? u : (/^[\w-]+(\.[\w-]+)+/.test(u) ? 'https://' + u : ''); };
+
+    function copyText(text, done) {
+      var fb = function () { var ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); done(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fb); else fb();
+    }
+    /* The prompt to paste into an AI chat: my data + instructions to interview me, research, recommend, draft. */
+    function aiPrompt(p, draft) {
+      var me = TSA.askMeGet(), ctx = TSA.askContext(), log = TSA.askLogFor(p.id), now = Date.now(), L = [];
+      var day = function (ms) { return new Date(ms).toISOString().slice(0, 10); };
+      var h = function (sec) { return (sec / 3600).toFixed(1) + ' h'; };
+      var val = function (v, empty) { return String(v || '').trim() || empty; };
+      L.push('# ROLE');
+      L.push('You are my outreach coach and research assistant. I want to send one short, well-aimed message to a person I admire, in order to get their insight on something that matters in my life. Your job is to help me get CLEAR on what I actually want from them, then help me write the message they are most likely to answer.');
+      L.push('');
+      L.push('# HOW TO WORK (follow in this order)');
+      L.push('1. INTERVIEW ME FIRST. Do not write any message yet. Ask me questions ONE AT A TIME (maximum 8), wait for my answer before the next one, and make each question sharper than the last. Cover: the real goal behind this contact (what decision, problem or path I need light on); what I have already tried; what a great outcome would look like in 3 months; what I can offer or show them; what could make them say no; and anything above that I left blank or vague. If an answer is vague, ask a follow-up instead of moving on.');
+      L.push('2. GET MATERIAL ABOUT THEM. Search the internet for this person (bio, recent posts, interviews, talks, podcasts, newsletter, what they care about right now, how they like to be contacted). Show me a short summary of what you found with the links, and say how sure you are. If you cannot reach something, ask me to paste it: a transcript of one or two of their videos or talks, a recent post, an interview, their bio or "about" page. If they are a YouTuber, ask for the transcripts of 1-2 relevant videos and the exact video titles.');
+      L.push('3. RECOMMEND THE METHOD. Tell me the best way to reach them (email, DM, comment under a specific video or post, a warm introduction, or something else), the best time and format, the ideal length, subject line options, and what to avoid. Give a reason for each choice.');
+      L.push('4. CHALLENGE MY ASK. Rate my ask from 1 to 10 for clarity, specificity, ease of answering and relevance to them. Tell me plainly if it is too vague, too big, or too self-centered, and rewrite it so they can answer in 2-3 lines. One question beats three.');
+      L.push('5. DRAFT. Write 3 versions (short / warm and personal / most specific), each ready to send with a subject line if it is an email. Then write a follow-up for 5-7 days later, and a short plan for what I do if they reply, if they say no, and if they never answer.');
+      L.push('6. Finish by listing 3 improvements I could make to this whole outreach habit.');
+      L.push('');
+      L.push('# PRINCIPLES TO APPLY');
+      L.push('- Young-person advantage: successful, busy people are often glad to help someone who is clear about who they are, what they are doing, why THEIR specific insight matters, and what exactly they want to know. Use it honestly. Never fake credentials or flatter emptily.');
+      L.push('- Be short, specific and easy to answer. Show I did my homework (reference something real of theirs). Make one clear ask. Do not ask for a job, money or a call on first contact unless I say so.');
+      L.push('- Be honest with me: if something in my plan is weak, say it kindly and clearly.');
+      L.push('- Write in my voice: simple, direct, respectful, no corporate phrases.');
+      L.push('');
+      L.push('# ABOUT ME');
+      L.push('- Who I am: ' + val(me.who, '(not filled in yet: ask me)'));
+      L.push('- What I am doing: ' + val(me.doing, '(not filled in yet: ask me)'));
+      if (ctx.projects.length || ctx.notes.length || ctx.points) {
+        L.push('- What I actually worked on in the last 7 days (from my timer):');
+        L.push('  - Work rounds completed: ' + ctx.points + ' · outreaches counted today: ' + ctx.outreach);
+        ctx.projects.forEach(function (o) { L.push('  - Project "' + o.project + '": ' + h(o.sec)); });
+        ctx.notes.forEach(function (n) { L.push('  - ' + day(n.start) + (n.project ? ' [' + n.project + ']' : '') + ': ' + n.note.replace(/\s*\n\s*/g, ' / ')); });
+      }
+      L.push('');
+      L.push('# THE PERSON');
+      L.push('- Name: ' + p.name);
+      L.push('- Link / contact: ' + val(p.link, '(none saved: search for it)'));
+      L.push('- Why I admire them: ' + val(p.why, '(not filled in yet: ask me)'));
+      L.push('- What they could advise me on: ' + val(p.topic, '(not filled in yet: ask me)'));
+      L.push('');
+      L.push('# HISTORY WITH THIS PERSON');
+      if (log.length) {
+        log.forEach(function (l) {
+          L.push('- ' + day(l.ms) + ' (' + Math.floor((now - l.ms) / 864e5) + ' days ago): ' + (l.replied ? 'they replied on ' + day(l.replied) + (l.learned ? ' · what I learned: ' + l.learned.replace(/\s*\n\s*/g, ' / ') : '') : 'no reply logged'));
+          if (l.msg) L.push('  Message I sent: """' + l.msg.replace(/\n{3,}/g, '\n\n') + '"""');
+        });
+      } else L.push('- I have never messaged them before.');
+      if (draft && (draft.why || draft.ask)) {
+        L.push('');
+        L.push('# MY CURRENT DRAFT IDEAS (rough, challenge them)');
+        if (draft.why) L.push('- Why their insight matters: ' + draft.why);
+        if (draft.ask) L.push('- My specific ask: ' + draft.ask);
+      }
+      L.push('');
+      L.push('# START NOW');
+      L.push('Begin with step 1: briefly say what you will do, then ask me your FIRST question only.');
+      return L.join('\n');
+    }
+    function build(p) {
+      var me = TSA.askMeGet();
+      var who = me.who.trim() || '[who I am]', doing = me.doing.trim() || '[what I am working on]';
+      var why = F.why.trim() || (p.topic ? 'Your experience with ' + p.topic + ' is relevant to what I am doing because [why].' : 'Your insight is relevant to what I am doing because [why].');
+      var ask = F.ask.trim() || '[my specific question]';
+      return 'Hi ' + first(p.name) + ',\n\nI am ' + who + '. ' + doing + '\n\n' + why + '\n\n' + ask + '\n\nI respect your opinion, and I would really appreciate your input on this.\n\nThank you,';
+    }
+    function pickPerson() { var t = TSA.askToday(); if (F.pid && TSA.askPeople().some(function (x) { return x.id === F.pid; })) return TSA.askPeople().filter(function (x) { return x.id === F.pid; })[0]; return t.person; }
+    function head() {
+      var t = TSA.askToday(), st = t.stats;
+      $('askStat').textContent = (st.sentToday ? '✅ Sent today' : '⏳ Not sent today') + ' · 🔥 streak ' + st.streak + ' (best ' + st.best + ') · this week ' + st.week + ' · total ' + st.total + ' · replies ' + st.replies;
+    }
+    function paintToday() {
+      var t = TSA.askToday(), p = pickPerson(), people = TSA.askPeople(), me = TSA.askMeGet();
+      if (!people.length) { $('askBody').innerHTML = '<p>Add someone you admire first (a person who has an insight into your life).</p><button type="button" class="primary" data-go="people">Add the first person</button>'; return; }
+      if (p && F.pid !== p.id) { F.pid = p.id; F.why = ''; F.ask = ''; F.manual = false; }
+      if (!F.manual) F.msg = build(p);
+      var opts = people.map(function (x) { return '<option value="' + x.id + '"' + (x.id === p.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
+      var lk = linkOf(p.link);
+      $('askBody').innerHTML =
+        (t.sent ? '<p class="askdone">✅ You already sent one today. Want to send another? Pick a person below.</p>' : '') +
+        (F.flash ? '<p class="askdone">' + esc(F.flash) + '</p>' : '') +
+        '<div class="askperson"><div class="askwho"><b>' + esc(p.name) + '</b>' + (lk ? ' <a href="' + esc(lk) + '" target="_blank" rel="noopener">open link ↗</a>' : '') + '</div>' +
+        (p.why ? '<div class="muted">Why I admire them: ' + esc(p.why) + '</div>' : '') + (p.topic ? '<div class="muted">Could advise me on: ' + esc(p.topic) + '</div>' : '') +
+        '<div class="askpick"><select id="askSel" aria-label="Who to ask">' + opts + '</select><button type="button" class="ghost" data-act="next">↻ Next person</button></div></div>' +
+        '<div class="askform"><label>Who I am<input type="text" id="askWho" maxlength="300" value="' + esc(me.who) + '" placeholder="e.g. a 19-year-old building ..."></label>' +
+        '<label>What I am doing<input type="text" id="askDoing" maxlength="500" value="' + esc(me.doing) + '" placeholder="e.g. I am learning to ... and building ..."></label>' +
+        '<label>Why their insight matters<input type="text" id="askWhy" maxlength="400" value="' + esc(F.why) + '" placeholder="' + esc(p.topic ? 'Your experience with ' + p.topic + ' ...' : 'Your insight is relevant because ...') + '"></label>' +
+        '<label>My specific ask<input type="text" id="askAsk" maxlength="400" value="' + esc(F.ask) + '" placeholder="One clear question they can answer in a few lines"></label>' +
+        '<label>Message (edit freely)<textarea id="askMsg" rows="8" maxlength="3000">' + esc(F.msg) + '</textarea></label></div>' +
+        '<div class="drow" style="justify-content:flex-start;margin-top:8px"><button type="button" class="ghost" data-act="copy">📋 Copy message</button><button type="button" class="ghost" data-act="aiprompt" title="Copies a prompt to paste into an AI chat: it interviews you, researches them, recommends the method and drafts the message">🧠 Copy AI prompt</button><button type="button" class="primary" data-act="sent">✅ I sent it</button><span class="muted" id="askMsgNote"></span></div>';
+    }
+    function paintPeople() {
+      var people = TSA.askPeople(), ed = people.filter(function (x) { return x.id === editing; })[0] || { name: '', link: '', why: '', topic: '' };
+      var t = TSA.askLog(), last = {}; t.forEach(function (l) { if (!last[l.pid]) last[l.pid] = l.ms; });
+      $('askBody').innerHTML =
+        '<form id="askPF" class="askform" autocomplete="off"><label>Name<input type="text" id="apName" maxlength="100" value="' + esc(ed.name) + '"></label>' +
+        '<label>Link or email (optional)<input type="text" id="apLink" maxlength="300" value="' + esc(ed.link) + '"></label>' +
+        '<label>Why I admire them<input type="text" id="apWhy" maxlength="500" value="' + esc(ed.why) + '"></label>' +
+        '<label>What they could advise me on<input type="text" id="apTopic" maxlength="200" value="' + esc(ed.topic) + '"></label>' +
+        '<div class="drow" style="justify-content:flex-start"><button type="submit" class="primary">' + (editing ? 'Save changes' : '+ Add person') + '</button>' + (editing ? '<button type="button" class="ghost" data-act="pcancel">Cancel</button>' : '') + '</div></form>' +
+        (people.length ? people.map(function (x) {
+          var lk = linkOf(x.link);
+          return '<div class="lrow"><div class="lmain"><b>' + esc(x.name) + '</b>' + (lk ? ' <a href="' + esc(lk) + '" target="_blank" rel="noopener">link ↗</a>' : '') +
+            '<div class="muted">' + (x.topic ? esc(x.topic) + ' · ' : '') + (last[x.id] ? 'last asked ' + when(last[x.id]) : 'never asked') + '</div>' + (x.why ? '<div class="muted">' + esc(x.why) + '</div>' : '') + '</div>' +
+            '<div class="lbtns"><button type="button" class="ghost" data-prep="' + x.id + '" title="Copy a prompt for an AI that helps you prepare this contact">🧠 Prep</button><button type="button" class="ghost" data-today="' + x.id + '">Ask today</button><button type="button" class="ghost" data-pedit="' + x.id + '">✏️ Edit</button><button type="button" class="ghost" data-pdel="' + x.id + '">Delete</button></div></div>';
+        }).join('') : '<p class="muted">Nobody yet. Add people whose opinion you respect and who could shape your path.</p>');
+    }
+    function paintLog() {
+      var log = TSA.askLog(), now = Date.now();
+      $('askBody').innerHTML = log.length ? log.map(function (l) {
+        var late = !l.replied && !l.nofu && now - l.ms >= 7 * 864e5;
+        var status = l.replied ? '<span class="askok">Replied ' + when(l.replied) + '</span>' : late ? '<span class="asklate">No reply yet (' + Math.floor((now - l.ms) / 864e5) + ' days)</span>' : l.nofu ? '<span class="muted">No follow-up needed</span>' : '<span class="muted">Waiting</span>';
+        return '<div class="lrow"><div class="lmain"><b>' + esc(l.name) + '</b> <span class="muted">' + when(l.ms) + '</span> · ' + status +
+          (l.learned ? '<div class="onote">💡 ' + esc(l.learned) + '</div>' : '') +
+          (l.msg ? '<details><summary class="muted">Message</summary><div class="onote">' + esc(l.msg) + '</div></details>' : '') +
+          (replyFor === l.id ? '<textarea id="askLearn" rows="3" maxlength="3000" placeholder="What did you learn? (optional, Ctrl+Enter saves)"></textarea><div class="lbtns"><button type="button" class="primary" data-lsave="' + l.id + '">Save reply</button><button type="button" class="ghost" data-lcancel="1">Cancel</button></div>' : '') + '</div>' +
+          '<div class="lbtns">' + (l.replied ? '<button type="button" class="ghost" data-lre="' + l.id + '">Edit reply</button>' : '<button type="button" class="ghost" data-lre="' + l.id + '">Got a reply</button>') +
+          (!l.replied && !l.nofu ? '<button type="button" class="ghost" data-lnf="' + l.id + '">No follow-up</button>' : '') + '<button type="button" class="ghost" data-ldel="' + l.id + '">Delete</button></div></div>';
+      }).join('') : '<p class="muted">Nothing logged yet. Press "I sent it" on the Today tab after you send a message.</p>';
+      if (replyFor && $('askLearn')) { var l = log.filter(function (x) { return x.id === replyFor; })[0]; $('askLearn').value = (l && l.learned) || ''; $('askLearn').focus(); }
+    }
+    function paint() {
+      [].forEach.call($('askTabs').children, function (x) { x.classList.toggle('on', x.dataset.t === tab); });
+      head(); (tab === 'today' ? paintToday : tab === 'people' ? paintPeople : paintLog)();
+    }
+    function open(t) { tab = t || 'today'; F.flash = ''; paint(); if (!$('askDlg').open) $('askDlg').showModal(); }
+    b.addEventListener('click', function () { open(); });
+    window.addEventListener('tsa-open-ask', function () { open(); });
+    if (/#ask\b/.test(location.hash)) open();
+    $('askClose').addEventListener('click', function () { $('askDlg').close(); });
+    $('askTabs').addEventListener('click', function (e) { var t = e.target.closest('button'); if (t) { tab = t.dataset.t; editing = ''; replyFor = ''; F.flash = ''; paint(); } });
+    var live = function () {
+      var p = pickPerson(); if (!p) return;
+      F.why = $('askWhy').value; F.ask = $('askAsk').value;
+      TSA.askMe($('askWho').value, $('askDoing').value);
+      if (!F.manual) { F.msg = build(p); $('askMsg').value = F.msg; }
+    };
+    $('askBody').addEventListener('input', function (e) {
+      if (e.target.id === 'askMsg') { F.manual = true; F.msg = e.target.value; }
+      else if (/^ask(Who|Doing|Why|Ask)$/.test(e.target.id)) { if (F.manual && e.target.id !== 'askWho' && e.target.id !== 'askDoing') { F.manual = false; } live(); }
+    });
+    $('askBody').addEventListener('change', function (e) {
+      if (e.target.id === 'askSel') { F.pid = ''; TSA.askSetToday(e.target.value); F.pid = e.target.value; F.why = ''; F.ask = ''; F.manual = false; paint(); changed(); }
+    });
+    $('askBody').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.id === 'askLearn' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var sv = $('askBody').querySelector('[data-lsave]'); if (sv) sv.click(); }
+    });
+    $('askBody').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var id = TSA.askSave(editing, { name: $('apName').value, link: $('apLink').value, why: $('apWhy').value, topic: $('apTopic').value });
+      if (!id) { $('apName').focus(); return; }
+      editing = ''; paint(); changed();
+    });
+    $('askBody').addEventListener('click', function (e) {
+      var t = e.target.closest('button'); if (!t) return; var d = t.dataset;
+      if (d.go) { tab = d.go; paint(); return; }
+      if (d.act === 'next') { TSA.askSwap(); var p = TSA.askToday().person; F.pid = ''; F.why = ''; F.ask = ''; F.manual = false; paint(); changed(); return; }
+      if (d.act === 'copy') {
+        var ta = $('askMsg'), done = function () { $('askMsgNote').textContent = 'Copied ✓'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, function () { ta.select(); document.execCommand('copy'); done(); });
+        else { ta.select(); document.execCommand('copy'); done(); }
+        return;
+      }
+      if (d.act === 'sent') {
+        var p2 = pickPerson(); if (!p2) return;
+        TSA.askSend(p2.id, $('askMsg').value);
+        var st = TSA.askToday().stats; F = { pid: '', why: '', ask: '', msg: '', manual: false, flash: '🎉 Logged: ' + p2.name + '. Streak ' + st.streak + ' day' + (st.streak === 1 ? '' : 's') + ', ' + st.week + ' this week.' };
+        paint(); changed(); return;
+      }
+      if (d.act === 'aiprompt') { var pp = pickPerson(); if (!pp) return; live(); copyText(aiPrompt(pp, { why: F.why, ask: F.ask }), function () { $('askMsgNote').textContent = 'AI prompt copied ✓ paste it into your AI chat'; }); return; }
+      if (d.prep) { var pr = TSA.askPeople().filter(function (x) { return x.id === d.prep; })[0]; if (pr) copyText(aiPrompt(pr, null), function () { t.textContent = 'Copied ✓'; setTimeout(function () { t.textContent = '🧠 Prep'; }, 2000); }); return; }
+      if (d.act === 'pcancel') { editing = ''; paintPeople(); return; }
+      if (d.today) { TSA.askSetToday(d.today); F.pid = ''; tab = 'today'; paint(); changed(); return; }
+      if (d.pedit) { editing = d.pedit; paintPeople(); $('apName').focus(); return; }
+      if (d.pdel) { if (confirm('Delete this person? Their log entries stay.')) { TSA.askRemove(d.pdel); F.pid = ''; paint(); changed(); } return; }
+      if (d.lre) { replyFor = d.lre; paintLog(); return; }
+      if (d.lcancel) { replyFor = ''; paintLog(); return; }
+      if (d.lsave) { TSA.askReply(d.lsave, $('askLearn').value); replyFor = ''; paint(); changed(); return; }
+      if (d.lnf) { TSA.askNoFollow(d.lnf); paint(); changed(); return; }
+      if (d.ldel) { if (confirm('Delete this log entry? It will also lower your streak if it was the only one that day.')) { TSA.askDelLog(d.ldel); paint(); changed(); } return; }
+    });
+    $('askDlg').addEventListener('click', function (e) { if (e.target === $('askDlg')) $('askDlg').close(); });
+  })();
+
+  /* ---------- run ---------- */
+  TSA.engine(function (kind) {
+    S = TSA.get();
+    if (kind === 'tick') renderLive(); else renderAll();
+  });
+  renderAll();
+  /* Switch requests from the userscript's capsule: ?switch=workflow in the address, or a message while open.
+     Pressing the card's button is the same as clicking it (so notes boxes and the short-pause rule behave as usual);
+     a card that is already running is left alone (clicking it would stop it). */
+  function switchTo(act) {
+    if (ACTS.indexOf(act) < 0) return false;
+    if (S.active !== act) refs[act].btn.click();
+    return true;
+  }
+  window.addEventListener('message', function (e) {   // "Stop" pressed on the capsule of another site
+    var d = e.data;
+    if (e.origin === location.origin && d && d.channel === 'timer-bridge' && d.from === 'userscript' && d.type === 'alarm-stop') TSA.alarmStop();
+  });
+  (function () {
+    var m = /[?&]switch=([a-z]+)/.exec(location.search);
+    if (m) { switchTo(m[1]); try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (e.origin !== location.origin || !d || d.channel !== 'timer-bridge' || d.from !== 'userscript' || d.type !== 'switch') return;
+      if (switchTo(String(d.act))) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'switch-ok', id: d.id }, location.origin);
+    });
+  })();
+  /* Bottom row: Settings (icon), Daily ask and Outreach lists are boxes like the counters; Export / Import / Send day summary live inside Settings */
+  (function () {
+    var t = $('tools'), bottom = document.querySelector('.bottom'), first = $('oc');
+    var sb = document.createElement('button'); sb.type = 'button'; sb.className = 'ghost'; sb.id = 'setBtn'; sb.textContent = '⚙️'; sb.title = 'Settings: beeps, sleep time, idle nudge, outreach goal, backup…'; sb.setAttribute('aria-label', 'Settings');
+    sb.addEventListener('click', function () { renderOutreach(Date.now()); $('setDlg').showModal(); });
+    $('setClose').addEventListener('click', function () { $('setDlg').close(); });
+    $('setDlg').addEventListener('click', function (e) { if (e.target === $('setDlg')) $('setDlg').close(); });
+    [[sb, 'setbox'], [$('askBtn'), 'askbox'], [$('lstBtn'), 'lstbox']].forEach(function (p) {
+      if (!p[0]) return;
+      var box = document.createElement('div'); box.className = 'box actbox ' + p[1]; box.appendChild(p[0]); bottom.insertBefore(box, first);
+    });
+    [].slice.call(t.querySelectorAll('button:not([id])')).forEach(function (b) { t.appendChild(b); });
+    if ($('sumBtn')) t.appendChild($('sumBtn'));
+    var fi = t.querySelector('input[type=file]'); if (fi) t.appendChild(fi);
+    var hd = document.createElement('div'); hd.className = 'setdatahead muted'; hd.textContent = 'Backup and notes';
+    t.className = 'tools setdata'; t.removeAttribute('aria-label');
+    var dlg = $('setDlg'); dlg.insertBefore(hd, dlg.querySelector('.drow')); dlg.insertBefore(t, dlg.querySelector('.drow'));
+  })();
+  setTimeout(function () { TSA.maybeAutoBackup(); S = TSA.get(); }, 2500);   // once a day, on the first open
+  if (!TSA.storageOK()) showNotice('Your browser is blocking storage, so nothing will be saved. Try a normal (non-private) window.');
+  else if (boot.closedAct) {
+    var ca = boot.closedAct, tail = !ca.sleepFrom ? 'The time since then counted as Paused.'
+      : ca.sleepFrom <= ca.at + 60000 ? 'The time since then counted as Sleep.' : 'It counted as Paused until ' + clock(ca.sleepFrom) + ', then as Sleep.';
+    showNotice('The page was closed, so ' + META[ca.act].label + ' stopped at ' + clock(ca.at) + '. ' + tail);
+  } else if (boot.sleepGap) showNotice('The page was closed: ' + clock(boot.sleepGap.from) + ' to ' + clock(boot.sleepGap.to) + ' counted as Sleep.');
+})();
+</script>
+</body>
+</html>

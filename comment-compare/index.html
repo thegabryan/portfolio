@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <title>Comment Compare</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101114;--panel:#181a1f;--panel2:#202228;--line:#303239;--text:#f4f4f5;--muted:#a0a1a8;--accent:#a78bfa;--accent2:#8b5cf6;--input:#111216;--shadow:0 12px 32px #0003}
+    [data-theme="light"]{color-scheme:light;--bg:#f4f4f6;--panel:#fff;--panel2:#f0f0f3;--line:#dedee4;--text:#202127;--muted:#6d6e76;--accent:#6941c6;--accent2:#7c3aed;--input:#fafafd;--shadow:0 1px 10px #0000000d}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;transition:background .2s,color .2s}button,input,textarea{font:inherit}button{cursor:pointer;color:inherit}.shell{max-width:1180px;margin:auto;padding:28px 26px 56px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:32px}.brand{display:flex;align-items:center;gap:12px}.brand-mark{width:38px;height:38px;border-radius:11px;background:var(--accent2);display:grid;place-items:center;color:#fff;font-size:19px;font-weight:800}.brand h1{margin:0;font-size:17px;letter-spacing:-.03em}.brand small{display:block;color:var(--muted);font-size:12px}.toolbar{display:flex;gap:9px;align-items:center}.btn{border:1px solid var(--line);border-radius:8px;padding:9px 13px;background:var(--panel);font-weight:600;transition:.15s}.btn:hover{border-color:var(--accent);transform:translateY(-1px)}.btn.primary{background:var(--accent2);border-color:var(--accent2);color:white}.btn.subtle{background:transparent}.icon-btn{width:38px;height:38px;padding:0;display:grid;place-items:center;font-size:17px}.intro{margin-bottom:24px}.intro h2{margin:0 0 5px;font-size:25px;letter-spacing:-.04em}.intro p{margin:0;color:var(--muted)}.video-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px}.video-line input{max-width:640px;flex:1;min-width:220px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--input);color:var(--text)}.video-line .hint{font-size:12px;color:var(--muted)}.import-panel{display:none;margin:20px 0;padding:17px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.import-panel.open{display:block}.import-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.import-box label{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:8px}.import-box label span{font-weight:400;color:var(--muted);font-size:12px}.import-box textarea{width:100%;height:160px;resize:vertical;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--text);line-height:1.45}.import-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px}.status{color:var(--muted);font-size:12px;margin-right:auto}.board{border:1px solid var(--line);background:var(--panel);border-radius:13px;overflow:hidden;box-shadow:var(--shadow)}.board-head{display:grid;grid-template-columns:minmax(0,1fr) 60px minmax(0,1fr);border-bottom:1px solid var(--line);background:var(--panel2)}.side-head{padding:14px 18px;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:700}.side-head:first-child{text-align:center}.side-head:last-child{justify-content:center}.dot{width:9px;height:9px;border-radius:50%;background:#48c78e}.side-head:last-child .dot{background:var(--accent)}.middle-head{display:none}.drop-row{display:grid;grid-template-columns:minmax(0,1fr) 60px minmax(0,1fr);border-bottom:1px solid var(--line);background:var(--panel)}.drop-zone{margin:14px 18px;padding:14px 12px;border:1px dashed var(--line);border-radius:9px;text-align:center;color:var(--muted);font-size:12px;transition:.15s}.drop-zone strong{display:block;color:var(--text);font-size:13px;margin-bottom:2px}.drop-zone.mine-drop{border-color:#48c78e66}.drop-zone.ai-drop{border-color:var(--accent)}.drop-zone.drag-over{background:color-mix(in srgb,var(--accent2) 12%,var(--panel));border:2px dashed var(--accent2);color:var(--text)}.drop-spacer{display:grid;place-items:center;color:var(--muted);font-size:17px}.item{display:grid;grid-template-columns:minmax(0,1fr) 60px minmax(0,1fr);border-bottom:1px solid var(--line);min-height:132px}.item:last-child{border-bottom:0}.comment-side{padding:17px 18px;display:flex;align-items:center;justify-content:center;min-width:0}.comment-side.mine{text-align:left}.comment-side.ai{text-align:left}.comment-card{position:relative;width:min(100%,410px);border:1px solid var(--line);border-radius:10px;background:var(--input);padding:13px 14px;box-shadow:0 3px 12px #0000000a}.comment-card[data-origin="mine"]{--og:#48c78e}.comment-card[data-origin="ai"]{--og:var(--accent)}.comment-side.mine .comment-card{border-right:3px solid var(--og)}.comment-side.ai .comment-card{border-left:3px solid var(--og)}.comment-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:7px;color:var(--muted);font-size:11px}.comment-side.mine .comment-meta{flex-direction:row}.time{font-variant-numeric:tabular-nums;font-weight:700;color:var(--text)}.comment-text{display:block;width:100%;min-height:58px;resize:vertical;border:0;outline:0;background:transparent;color:var(--text);padding:0 18px 22px 0;text-align:left;line-height:1.55;overflow:auto;scrollbar-gutter:stable}.swap-cell{display:flex;align-items:center;justify-content:center}.swap{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--muted);font-size:16px;transition:.15s}.swap:hover{color:var(--accent);border-color:var(--accent);transform:rotate(180deg)}.select-row{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;white-space:nowrap}.select-row input{accent-color:var(--accent2)}.empty{padding:38px;text-align:center;color:var(--muted)}.bottom-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 2px;color:var(--muted);font-size:12px}.export-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.export-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:15px 0 2px;padding:13px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}.control-group{display:flex;align-items:center;gap:7px}.control-label{color:var(--muted);font-size:12px;font-weight:700}.segmented{display:flex;padding:3px;gap:2px;background:var(--input);border:1px solid var(--line);border-radius:8px}.segmented button{padding:6px 10px;border:0;border-radius:5px;background:transparent;color:var(--muted);font-weight:600}.segmented button.active{background:var(--accent2);color:white}.side-switch-row{display:flex;justify-content:center;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel2)}.side-switch{width:190px;flex:none;box-shadow:var(--shadow)}.side-switch button{width:50%;white-space:nowrap}.side-switch button:first-child{border-radius:5px 0 0 5px}.side-switch button:last-child{border-radius:0 5px 5px 0}.export-note{margin-left:auto;color:var(--muted);font-size:12px}.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);padding:10px 15px;border-radius:9px;background:var(--text);color:var(--bg);opacity:0;pointer-events:none;transition:.2s;box-shadow:var(--shadow)}.toast.show{opacity:1;transform:translate(-50%,0)}
+    .swap-cell{flex-direction:column;gap:8px}.row-toggle{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);cursor:pointer;user-select:none}.row-toggle input{accent-color:var(--accent2);margin:0}
+    .meta-r{display:flex;align-items:center;gap:7px}.tools{display:flex;align-items:center;gap:4px}.tool-btn{width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted);font-size:12px;line-height:1;display:grid;place-items:center}.tool-btn:hover:not(:disabled){color:var(--accent);border-color:var(--accent)}.tool-btn:disabled{opacity:.3;cursor:not-allowed}.drag-handle{cursor:grab}.drag-handle:active{cursor:grabbing}
+    .comment-card.off{filter:grayscale(1);background:var(--panel2)}.comment-card.off .comment-text,.comment-card.off .time,.comment-card.off .tools{opacity:.4}
+    .comment-side.drop-ok .comment-card{outline:2px dashed var(--accent2);outline-offset:2px}.comment-side.drop-bad .comment-card{outline:2px dashed #e5484d;outline-offset:2px}
+    .format-error{display:none;margin-top:12px;padding:11px 13px;border:1px solid #e5484d;border-radius:8px;background:color-mix(in srgb,#e5484d 12%,var(--panel));color:var(--text);font-size:13px;font-weight:600}.format-error.show{display:block}
+    .formats{margin-top:12px;font-size:12px;color:var(--muted)}.formats summary{cursor:pointer;font-weight:700;color:var(--text)}.formats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:10px}.formats pre{margin:4px 0 0;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--text);font:11px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow:auto}.formats b{color:var(--text)}
+    @media(max-width:720px){.row-toggle span{display:none}.tools{gap:2px}.tool-btn{width:20px;height:20px}}
+    @media(max-width:720px){.shell{padding:20px 12px 36px}.topbar{margin-bottom:23px}.intro h2{font-size:22px}.import-grid{grid-template-columns:1fr}.board-head,.item,.drop-row{grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr)}.side-head{padding:12px 8px;font-size:12px}.side-switch{width:136px}.side-switch button{font-size:11px;padding:6px 3px}.drop-zone{margin:10px 6px;padding:11px 6px;font-size:10px}.drop-zone strong{font-size:11px}.comment-side{padding:10px 7px}.comment-card{padding:10px 9px}.comment-meta{font-size:10px;flex-wrap:wrap}.item{min-height:150px}.comment-text{font-size:12px}.swap{width:29px;height:29px}.bottom-bar{align-items:flex-start;flex-direction:column}.toolbar .label{display:none}.export-note{width:100%;margin-left:0}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><div class="brand-mark">↔</div><div><h1>Comment Compare</h1><small>Review both versions. Keep the best wording.</small></div></div>
+      <div class="toolbar"><button class="btn" id="clearAll" title="Remove all comments">🗑 <span class="label">Clear</span></button><button class="btn" id="importToggle">＋ <span class="label">Paste comments</span></button><button class="btn icon-btn" id="themeToggle" aria-label="Toggle theme" title="Toggle light and dark theme">☼</button></div>
+    </header>
+    <section class="intro">
+      <h2>Compare comments side by side</h2>
+      <p>Edit either version, swap a pair, and export only the comments you select.</p>
+      <div class="video-line"><input id="videoTitle" aria-label="Video title" placeholder="Paste a video title"><span class="hint">Changes save in this browser.</span></div>
+    </section>
+    <section class="import-panel" id="importPanel" aria-label="Paste comments">
+      <div class="import-grid">
+        <div class="import-box"><label for="mineInput">Mine <span>JSON, timestamp comments, or SRT</span></label><textarea id="mineInput" placeholder='Paste your comments here, for example:\n[0:00] My comment\n[0:06] Another comment'></textarea></div>
+        <div class="import-box"><label for="aiInput">AI <span>JSON, timestamp comments, or SRT</span></label><textarea id="aiInput" placeholder='Paste AI comments here, for example:\n0:00 — AI comment\n0:06 — Another AI comment'></textarea></div>
+      </div>
+      <div class="import-actions"><span class="status" id="importStatus">Paste one or both versions. Comments are matched by timestamp.</span><button class="btn" id="cancelImport">Cancel</button><button class="btn primary" id="loadComments">Load comments</button></div>
+      <div class="format-error" id="formatError" role="alert"></div>
+      <details class="formats" id="formats"><summary>Accepted formats</summary><div class="formats-grid">
+        <div><b>1. JSON</b><pre>{"videos":{"ID":{"title":"My video","comments":[
+  {"t":437,"text":"Nice hook"}
+]}}}</pre></div>
+        <div><b>2. Bracket time</b><pre>title: My video
+[7:17] Nice hook
+[9:16] Another comment</pre></div>
+        <div><b>3. Bullets</b><pre>* 0:06 — Nice hook
+* 2:16 (136s) — Another comment</pre></div>
+        <div><b>4. Time on its own line</b><pre>0:00
+Nice hook
+
+1:37
+Another comment
+https://example.com</pre></div>
+        <div><b>5. SRT</b><pre>00:07:17,000 --&gt; 00:07:20,000
+Nice hook</pre></div>
+      </div></details>
+    </section>
+    <section class="board" aria-label="Comment comparison">
+      <div class="board-head"><div class="side-head"><span>Mine</span><span class="dot"></span></div><div></div><div class="side-head"><span class="dot"></span><span>AI</span></div></div>
+      <div class="drop-row"><div class="drop-zone mine-drop" data-drop-side="mine" tabindex="0"><strong>Drop comments here</strong>Mine · Paste or drag text</div><div class="drop-spacer" aria-hidden="true">⇣</div><div class="drop-zone ai-drop" data-drop-side="ai" tabindex="0"><strong>Drop comments here</strong>AI · Paste or drag text</div></div>
+      <div id="commentList"></div>
+      <div class="side-switch-row"><div class="segmented side-switch" role="group" aria-label="Choose export side"><button type="button" class="active" data-side-choice="mine" aria-pressed="true">Left</button><button type="button" data-side-choice="ai" aria-pressed="false">Right</button></div></div>
+    </section>
+    <section class="export-controls" aria-label="Export settings">
+      <div class="control-group"><span class="control-label">Format</span><div class="segmented" role="group" aria-label="Choose export format"><button type="button" class="active" data-format-choice="json" aria-pressed="true">JSON</button><button type="button" data-format-choice="txt" aria-pressed="false">TXT</button></div></div>
+      <span class="export-note" id="exportNote">Exports selected comments from the left column.</span>
+      <div class="export-actions"><button class="btn" id="copyExport">Copy</button><button class="btn primary" id="downloadExport">Download</button></div>
+    </section>
+    <footer class="bottom-bar"><span id="countLabel">0 comments</span><div class="export-actions"><button class="btn subtle" id="selectAll">Select all</button></div></footer>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+<script>
+(() => {
+  let rows = [];
+  let exportSide = 'mine';
+  let exportFormat = 'json';
+  let dragging = null;
+  const $ = s => document.querySelector(s);
+  const list = $('#commentList');
+  const SEL = {mine:'sm', ai:'sa'}, ORIGIN = {mine:'mo', ai:'ao'};
+  const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const timeLabel = seconds => `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+  const sideName = side => side === 'mine' ? 'Mine' : 'AI';
+  const newRow = t => ({t, mine:'', ai:'', sm:true, sa:true});
+  const has = (row, side) => !!String(row[side] || '').trim();
+  const idx = el => Number(el.closest('.item').dataset.index);
+  const save = () => { try { localStorage.setItem('commentCompare.v1', JSON.stringify({rows,title:$('#videoTitle').value,theme:document.documentElement.dataset.theme,exportSide,exportFormat})); } catch (_) {} };
+  function updateCount(){
+    const total = rows.reduce((n,r) => n + (has(r,'mine')?1:0) + (has(r,'ai')?1:0), 0);
+    const marked = rows.reduce((n,r) => n + (r.sm && has(r,'mine')?1:0) + (r.sa && has(r,'ai')?1:0), 0);
+    $('#countLabel').textContent = `${rows.length} row${rows.length===1?'':'s'} · ${marked}/${total} comments marked`;
+  }
+  function cardHtml(row, i, side){
+    const other = side === 'mine' ? 'ai' : 'mine';
+    const origin = row[ORIGIN[side]] || side;
+    const on = row[SEL[side]];
+    const lone = has(row, side) && !has(row, other);
+    const upOk = lone && i > 0 && !has(rows[i-1], side);
+    const downOk = lone && i < rows.length - 1 && !has(rows[i+1], side);
+    const where = side === 'mine' ? 'Left' : 'Right';
+    const tools = lone ? `<span class="tools"><button type="button" class="tool-btn merge" data-dir="-1" title="Merge into the row above" aria-label="Merge into the row above" ${upOk?'':'disabled'}>↑</button><button type="button" class="tool-btn merge" data-dir="1" title="Merge into the row below" aria-label="Merge into the row below" ${downOk?'':'disabled'}>↓</button><span class="tool-btn drag-handle" draggable="true" title="Drag onto another row to merge" aria-label="Drag to merge">⠿</span></span>` : '';
+    const time = `<span class="time">${timeLabel(row.t)}</span>`;
+    const check = `<label class="select-row"><input type="checkbox" class="selection" data-side="${side}" ${on?'checked':''} aria-label="Mark ${where.toLowerCase()} comment at ${timeLabel(row.t)}"> Export</label>`;
+    const meta = side === 'mine' ? `${check}<span class="meta-r">${tools}${time}</span>` : `<span class="meta-r">${time}${tools}</span>${check}`;
+    return `<div class="comment-side ${side}" data-side="${side}"><div class="comment-card${on?'':' off'}" data-origin="${origin}" title="Originally ${origin==='mine'?'Mine':'AI'}"><div class="comment-meta">${meta}</div><textarea class="comment-text" data-side="${side}" aria-label="${where} comment at ${timeLabel(row.t)}">${escapeHtml(row[side])}</textarea></div></div>`;
+  }
+  function clearDropMarks(){ list.querySelectorAll('.drop-ok,.drop-bad').forEach(el => el.classList.remove('drop-ok','drop-bad')); }
+  function moveComment(from, to, side){
+    const src = rows[from], dst = rows[to];
+    if(!src || !dst || from === to || has(dst, side)){ notify('That slot already has a comment.'); return; }
+    dst[side] = src[side]; dst[ORIGIN[side]] = src[ORIGIN[side]]; dst[SEL[side]] = src[SEL[side]];
+    dst.t = Math.min(src.t, dst.t);
+    rows.splice(from, 1);
+    rows.sort((a,b) => a.t - b.t);
+    render(); save(); notify(`Merged into ${timeLabel(dst.t)}.`);
+  }
+  function render(){
+    list.innerHTML = rows.length ? rows.map((row,i)=>`<article class="item" data-index="${i}">
+      ${cardHtml(row,i,'mine')}
+      <div class="swap-cell"><button class="swap" title="Swap these comments" aria-label="Swap comments at ${timeLabel(row.t)}">⇄</button><label class="row-toggle" title="Mark or unmark this whole row"><input type="checkbox" class="row-sel" ${row.sm&&row.sa?'checked':''} aria-label="Mark whole row at ${timeLabel(row.t)}"><span>Row</span></label></div>
+      ${cardHtml(row,i,'ai')}
+    </article>`).join('') : '<div class="empty">No comments yet. Paste your versions above or drop text into either side.</div>';
+    list.querySelectorAll('.row-sel').forEach(el => { const row = rows[idx(el)]; el.indeterminate = row.sm !== row.sa; });
+    updateCount();
+    list.querySelectorAll('.comment-text').forEach(el=>el.addEventListener('input',()=>{rows[idx(el)][el.dataset.side]=el.value;updateCount();save()}));
+    list.querySelectorAll('.swap').forEach(el=>el.addEventListener('click',()=>{const row=rows[idx(el)];const mo=row.mo||'mine',ao=row.ao||'ai';[row.mine,row.ai]=[row.ai,row.mine];[row.sm,row.sa]=[row.sa,row.sm];row.mo=ao;row.ao=mo;render();save()}));
+    list.querySelectorAll('.selection').forEach(el=>el.addEventListener('change',()=>{rows[idx(el)][SEL[el.dataset.side]]=el.checked;render();save()}));
+    list.querySelectorAll('.row-sel').forEach(el=>el.addEventListener('change',()=>{const row=rows[idx(el)];row.sm=row.sa=el.checked;render();save()}));
+    list.querySelectorAll('.merge').forEach(el=>el.addEventListener('click',()=>{const i=idx(el);moveComment(i,i+Number(el.dataset.dir),el.closest('.comment-side').dataset.side)}));
+    list.querySelectorAll('.drag-handle').forEach(el=>{
+      el.addEventListener('dragstart',e=>{dragging={i:idx(el),side:el.closest('.comment-side').dataset.side};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-comment-compare','1');e.dataTransfer.setDragImage(el.closest('.comment-card'),16,16)});
+      el.addEventListener('dragend',()=>{dragging=null;clearDropMarks()});
+    });
+    list.querySelectorAll('.comment-side').forEach(cell=>{
+      const target=()=>idx(cell);
+      const sameSide=()=>dragging&&dragging.side===cell.dataset.side&&dragging.i!==target();
+      const valid=()=>sameSide()&&!has(rows[target()],dragging.side);
+      cell.addEventListener('dragover',e=>{if(!dragging)return;const ok=valid();cell.classList.toggle('drop-ok',ok);cell.classList.toggle('drop-bad',!ok&&!!sameSide());if(ok){e.preventDefault();e.dataTransfer.dropEffect='move'}});
+      cell.addEventListener('dragleave',e=>{if(!cell.contains(e.relatedTarget))cell.classList.remove('drop-ok','drop-bad')});
+      cell.addEventListener('drop',e=>{if(!dragging)return;e.preventDefault();const ok=valid();const d=dragging;dragging=null;clearDropMarks();if(ok)moveComment(d.i,target(),d.side)});
+    });
+  }
+  function parseTime(value){if(typeof value==='number')return Number.isFinite(value)?Math.round(value):null;let s=String(value).trim();if(/^\d+(\.\d+)?$/.test(s))return Math.round(Number(s));s=s.replace(/,\d+$/, '').replace(/\.\d+$/, '');let bits=s.split(':').map(Number);if(bits.some(Number.isNaN))return null;if(bits.length===3)return bits[0]*3600+bits[1]*60+bits[2];if(bits.length===2)return bits[0]*60+bits[1];return null}
+  function parseComments(text){const merged=new Map();for(const c of parseRaw(text)){const p=merged.get(c.t);if(p)p.text+='\n'+c.text;else merged.set(c.t,{...c})}return [...merged.values()]}
+  function parseMeta(text){const raw=text.trim();try{const v=Object.values(JSON.parse(raw)?.videos||{})[0];if(v?.title)return v.title}catch(_){ }const m=raw.match(/^\s*title:\s*(.+)$/im);return m?m[1].trim():''}
+  function applyMeta(text){const box=$('#videoTitle');const title=parseMeta(text);if(title&&!box.value.trim()){box.value=title;save()}}
+  function parseRaw(text){
+    const raw=text.trim();if(!raw)return [];
+    try{const parsed=JSON.parse(raw);let comments=parsed?.videos?Object.values(parsed.videos)[0]?.comments:parsed?.comments||parsed;if(Array.isArray(comments)){return comments.map(c=>({t:parseTime([c.seconds,c.t,c.time,c.timestamp].find(v=>v!=null&&v!==''))??0,text:String(c.text||c.comment||c.content||'')})).filter(c=>c.text)}}catch(_){ }
+    const lines=raw.replace(/\r/g,'').split('\n');const out=[];let current=null;
+    const flush=()=>{if(current){const text=current.text.join('\n').trim();if(text)out.push({t:current.t,text});current=null}};
+    for(const line of lines){const alone=line.match(/^\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*$/);const match=line.match(/^\s*(?:[*•-]\s+)?\[?(\d{1,2}:\d{2}(?::\d{2})?(?:[,.]\d+)?)\]?(?:\s*\(\d+s\))?(?:\s*[-—–:]\s*|\s+)(.*)$/);const srt=line.match(/^\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*/);
+      if(srt){flush();current={t:parseTime(srt[1]),text:[]};continue}
+      if(alone){flush();current={t:parseTime(alone[1]),text:[]};continue}
+      if(match){flush();current={t:parseTime(match[1]),text:[match[2]]};continue}
+      if(/^\s*\d+\s*$/.test(line))continue;
+      if(current)current.text.push(line);
+    }flush();
+    return out.filter(c=>Number.isFinite(c.t));
+  }
+  function showFormatError(message){const box=$('#formatError');box.textContent=message;box.classList.add('show');$('#formats').open=true;$('#importPanel').classList.add('open');notify(message)}
+  function clearFormatError(){const box=$('#formatError');box.textContent='';box.classList.remove('show')}
+  function mergeComments(side,comments){
+    const byTime=new Map(rows.map(row=>[row.t,{...row}]));
+    for(const comment of comments){const row=byTime.get(comment.t)||newRow(comment.t);row[side]=comment.text;row[ORIGIN[side]]=side;byTime.set(comment.t,row)}
+    rows=[...byTime.values()].sort((a,b)=>a.t-b.t);render();save();
+  }
+  function loadComments(){
+    const mineText=$('#mineInput').value, aiText=$('#aiInput').value;
+    if(!mineText.trim()&&!aiText.trim()){showFormatError('Both boxes are empty. Paste comments into Mine, AI, or both.');return}
+    const mine=parseComments(mineText), ai=parseComments(aiText);
+    const bad=[];if(mineText.trim()&&!mine.length)bad.push('Mine');if(aiText.trim()&&!ai.length)bad.push('AI');
+    if(bad.length){showFormatError(`Format not recognized in ${bad.join(' and ')}. Use one of the accepted formats below.`);return}
+    applyMeta(mineText);applyMeta(aiText);clearFormatError();
+    const byTime=new Map(rows.map(row=>[row.t,{...row}]));
+    for(const c of mine){const row=byTime.get(c.t)||newRow(c.t);row.mine=c.text;row.mo='mine';byTime.set(c.t,row)}
+    for(const c of ai){const row=byTime.get(c.t)||newRow(c.t);row.ai=c.text;row.ao='ai';byTime.set(c.t,row)}
+    rows=[...byTime.values()].sort((a,b)=>a.t-b.t);render();save();$('#importPanel').classList.remove('open');notify(`Loaded ${mine.length+ai.length} comments.`);
+  }
+  function importDroppedText(side,text){
+    const trimmed=text.trim();if(!trimmed){notify('No text found in that drop.');return}
+    const comments=parseComments(trimmed);
+    if(!comments.length){showFormatError(`Format not recognized for ${sideName(side)}. Use one of the accepted formats below.`);return}
+    applyMeta(trimmed);clearFormatError();mergeComments(side,comments);notify(`Added ${comments.length} comment${comments.length===1?'':'s'} to ${sideName(side)}.`);
+  }
+  function notify(message){const toast=$('#toast');toast.textContent=message;toast.classList.add('show');clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove('show'),3200)}
+  function selectedComments(){const key=SEL[exportSide];return rows.filter(row=>row[key]&&has(row,exportSide)).map(row=>({time:timeLabel(row.t),seconds:row.t,text:row[exportSide]}));}
+  function exportText(){const comments=selectedComments();if(exportFormat==='json')return JSON.stringify({title:$('#videoTitle').value,comments},null,2);return comments.map(c=>`[${c.time}] ${c.text}`).join('\n\n');}
+  function updateExportSettings(){document.querySelectorAll('[data-side-choice]').forEach(button=>{const active=button.dataset.sideChoice===exportSide;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});document.querySelectorAll('[data-format-choice]').forEach(button=>{const active=button.dataset.formatChoice===exportFormat;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});$('#exportNote').textContent=`Exports marked comments from the ${exportSide==='mine'?'left':'right'} column.`;}
+  document.querySelectorAll('[data-drop-side]').forEach(zone=>{
+    zone.addEventListener('dragover',event=>{if(dragging)return;event.preventDefault();event.dataTransfer.dropEffect='copy';zone.classList.add('drag-over')});
+    zone.addEventListener('dragenter',event=>{if(dragging)return;event.preventDefault();zone.classList.add('drag-over')});
+    zone.addEventListener('dragleave',event=>{if(!zone.contains(event.relatedTarget))zone.classList.remove('drag-over')});
+    zone.addEventListener('drop',event=>{if(dragging)return;event.preventDefault();zone.classList.remove('drag-over');const transfer=event.dataTransfer;let text=transfer.getData('text/plain');if(!text&&transfer.files?.length){const file=transfer.files[0];const reader=new FileReader();reader.onload=()=>importDroppedText(zone.dataset.dropSide,String(reader.result));reader.readAsText(file)}else if(text){importDroppedText(zone.dataset.dropSide,text)}});
+    zone.addEventListener('paste',event=>{const text=event.clipboardData?.getData('text/plain');if(text){event.preventDefault();importDroppedText(zone.dataset.dropSide,text)}});
+    zone.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();notify(`Drop or paste text here to add it to ${sideName(zone.dataset.dropSide)}.`)}});
+  });
+  $('#importToggle').onclick=()=>$('#importPanel').classList.toggle('open');
+  $('#clearAll').onclick=()=>{if(!rows.length){notify('Nothing to clear.');return}if(!confirm(`Clear all ${rows.length} row${rows.length===1?'':'s'} of comments? This cannot be undone.`))return;rows=[];$('#mineInput').value='';$('#aiInput').value='';clearFormatError();render();save();notify('Comments cleared.')};
+  $('#cancelImport').onclick=()=>{clearFormatError();$('#importPanel').classList.remove('open')};
+  $('#loadComments').onclick=loadComments;
+  $('#videoTitle').addEventListener('input',save);
+  $('#selectAll').onclick=()=>{const all=rows.every(r=>r.sm&&r.sa);rows.forEach(r=>{r.sm=r.sa=!all});render();save()};
+  document.querySelectorAll('[data-side-choice]').forEach(button=>button.onclick=()=>{exportSide=button.dataset.sideChoice;updateExportSettings();save()});
+  document.querySelectorAll('[data-format-choice]').forEach(button=>button.onclick=()=>{exportFormat=button.dataset.formatChoice;updateExportSettings();save()});
+  $('#downloadExport').onclick=()=>{const selected=selectedComments();if(!selected.length){notify('Mark at least one comment to export.');return}const content=exportText();const blob=new Blob([content],{type:exportFormat==='json'?'application/json':'text/plain'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`comment-compare.${exportFormat}`;a.click();URL.revokeObjectURL(url)};
+  $('#copyExport').onclick=async()=>{const selected=selectedComments();if(!selected.length){notify('Mark at least one comment to copy.');return}try{await navigator.clipboard.writeText(exportText());notify('Export copied.')}catch(_){notify('Copy failed.')}};
+  $('#themeToggle').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';save()};
+  try{const saved=JSON.parse(localStorage.getItem('commentCompare.v1'));if(saved){if(Array.isArray(saved.rows))rows=saved.rows.map(r=>{const on=r.selected!==false;return {...r,mine:r.mine||'',ai:r.ai||'',sm:r.sm===undefined?on:r.sm,sa:r.sa===undefined?on:r.sa}});if(saved.title)$('#videoTitle').value=saved.title;if(saved.theme)document.documentElement.dataset.theme=saved.theme;if(saved.exportSide==='mine'||saved.exportSide==='ai')exportSide=saved.exportSide;if(saved.exportFormat==='json'||saved.exportFormat==='txt')exportFormat=saved.exportFormat}}catch(_){ }
+  updateExportSettings();render();
+})();
+</script>
+</body>
+</html>
