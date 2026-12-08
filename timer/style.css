@@ -613,3 +613,8 @@ dialog.alarmdlg .alform #alT.bad, .alarmdlg .alpadv.bad { border-color: #d33; co
 .alarmdlg .alpadv { text-align: center; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
 .alarmdlg .alpadg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .alarmdlg .alpadg button { padding: 12px 0; font-size: 18px; }
+
+.lstwork { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.lstwork[hidden] { display: none; }
+.lstwork span { display: flex; gap: 6px; }
+.linksdlg .lkleadnote { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
