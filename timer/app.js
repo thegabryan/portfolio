@@ -838,9 +838,9 @@
     return out.join(' ');
   }
   function gmailU() { var n = parseInt(S.outreach.gmailU, 10); return n >= 0 && n < 20 ? n : 0; }
-  function gmailUrl(q) { return 'https://mail.google.com/mail/u/' + gmailU() + '/#search/' + encodeURIComponent(String(q || '').replace(/\s+/g, ' ').trim().toLowerCase()); }
-  function gmailFor(it) { var q = it && it.gmailQ != null ? it.gmailQ : gmailQuery(it && it.name); return { q: q, url: gmailUrl(q) }; }
-  function setGmailQ(id, q) { var it = leadById(id); if (!it) return false; it.gmailQ = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200); save(); return true; }
+  function gmailUrl(q) { return 'https://mail.google.com/mail/u/' + gmailU() + '/#search/' + encodeURIComponent(String(q || '').replace(/\s+/g, ' ').trim().toLowerCase()).replace(/%20/g, '+'); }
+  function gmailFor(it) { var q = it && String(it.gmailQ || '').trim() ? it.gmailQ : (gmailQuery(it && it.name) || gmailQuery(String((it && it.url) || '').replace(/^.*youtube\.com\/@?|[?#].*$/gi, ''))); q = String(q || '').toLowerCase(); return { q: q, url: gmailUrl(q) }; }
+  function setGmailQ(id, q) { var it = leadById(id); if (!it) return false; it.gmailQ = String(q || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 200); if (!it.gmailQ) delete it.gmailQ; save(); return true; }
   function setGmailU(n) {
     S.outreach.gmailU = Math.max(0, Math.min(19, parseInt(n, 10) || 0));
     S.outreach.todo.concat(S.outreach.follow).forEach(function (it) { (it.chats || []).forEach(function (c) { if (c.kind === 'mail' && c.q != null) c.url = gmailUrl(c.q); }); });
