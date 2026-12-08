@@ -635,3 +635,14 @@ dialog.alarmdlg .alform #alT.bad, .alarmdlg .alpadv.bad { border-color: #d33; co
 .linksdlg .ytrow .lbtns { display: flex; gap: 6px; flex-wrap: nowrap; }
 .linksdlg .ytrow .lbtns > * { white-space: nowrap; }
 .linksdlg .ytrow .lkmain { min-width: 120px; }
+
+.linksdlg .ytmorebar { padding: 0 0 8px 50px; }
+.linksdlg .ytmorebar button { white-space: nowrap; }
+.linksdlg .ytmore { padding-left: 0; }
+/* same size every time; never scrolls sideways */
+dialog.linksdlg { width: min(720px, 96vw); height: min(640px, 90vh); max-height: none; overflow: hidden; }
+.linksdlg .lstbody { overflow-x: hidden; overflow-y: auto; }
+.linksdlg .lstbody * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.linksdlg .lkmain { min-width: 0; }
+.linksdlg .gmq { min-width: 0; }
+.linksdlg .lkactions { flex: none; }
