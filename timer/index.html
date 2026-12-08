@@ -730,7 +730,7 @@
         var stg = [['B', 'Replied ✓', 'They answered you. Moves to Replied and starts that stage\'s own follow-up reminders.'], ['C', 'Pitched ✓', 'You sent your offer or quote. Moves to Pitched and starts its follow-up reminders.'], ['D', 'Closed ✓', 'They said yes: the client is won. Moves to Closed and stops reminders.']];
         var btn = function (cls, key, label, title, off) { return '<button type="button" class="' + cls + '"' + (key ? ' data-lk-act="' + key + '"' : '') + (off ? ' disabled style="opacity:.4;cursor:not-allowed"' : '') + ' title="' + esc(title) + '">' + label + '</button>'; };
         var active = x.status === 'active';
-        if (active) html += btn('primary', 'done', 'Followed up', 'You sent a follow-up message now. Logs it and sets the next reminder (closes this popup).');
+        html += btn('primary', 'done', 'Followed up', 'You sent a follow-up message now. Logs it and sets the next reminder (closes this popup).');
         stg.forEach(function (g) {
           var passed = order.indexOf(g.g || g[0]) <= at;
           html += btn('ghost', passed ? '' : 'adv:' + g[0], g[1], passed ? 'Already reached this stage (or beyond)' : g[2], passed);

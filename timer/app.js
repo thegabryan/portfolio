@@ -737,8 +737,8 @@
   /* 'Followed up': counts it, schedules the next one two days later; the third one finishes the reminders. */
   function followDone(id, now) {
     now = now || Date.now();
-    var f = S.outreach.follow.filter(function (x) { return x.id === id && x.status === 'active'; })[0];
-    if (!f || f.stage === 'D') return false;
+    var f = S.outreach.follow.filter(function (x) { return x.id === id; })[0];   // allowed in any state: you may follow up anyway
+    if (!f) return false;
     stageLog(f, f.stage).push(now);
     pipeFix(f); save(); return true;
   }
