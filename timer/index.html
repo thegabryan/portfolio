@@ -768,7 +768,7 @@
       var cs = TSA.chatsOf(x), gm = TSA.gmailFor(x);
       var gmRow = function (q, url, extra) {
         return '<div class="linkrow gmrow" ' + (url ? 'data-url="' + esc(url) + '"' : 'data-virtual="1"') + '><span class="fav" data-l="✉️"></span><div class="lkmain"><div class="muted">' + extra + '</div>' +
-          '<div class="gmbox"><span class="muted gmpre">mail.google.com/mail/u/' + TSA.gmailU() + '/#search/</span><input type="text" class="gmq" maxlength="200" value="' + esc(q) + '" aria-label="Gmail search"></div></div>' +
+          '<div class="gmbox"><span class="muted gmpre">mail.google.com/mail/u/' + TSA.gmailU() + '/#search/</span><input type="text" class="gmq" maxlength="200" value="' + esc(String(q || '').toLowerCase()) + '" aria-label="Gmail search"></div></div>' +
           '<div class="lbtns"><a class="ghost chatlink" data-gm-open="1" href="' + esc(TSA.gmailUrl(q)) + '" target="_blank" rel="noopener" title="Middle-click or Ctrl+click opens it in a background tab">Search Gmail ↗</a>' + (url ? '<button type="button" class="ghost" data-lk-del="' + esc(url) + '" title="Remove this link">✕</button>' : '') + '</div></div>';
       };
       var mails = cs.filter(function (c) { return c.kind === 'mail' && c.q != null; });
@@ -884,7 +884,12 @@
       a.href = TSA.gmailUrl(inp.value);
       var pre = row.querySelector('.gmpre'); if (pre) pre.textContent = 'mail.google.com/mail/u/' + TSA.gmailU() + '/#search/';
     }
-    $('linksDlg').addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('gmq')) syncGmailLink(e.target.closest('.gmrow')); });
+    $('linksDlg').addEventListener('input', function (e) {
+      if (!e.target.classList || !e.target.classList.contains('gmq')) return;
+      var t = e.target, a = t.selectionStart, b = t.selectionEnd, lc = t.value.toLowerCase();
+      if (lc !== t.value) { t.value = lc; try { t.setSelectionRange(a, b); } catch (x) {} }   // the search text is always lower case
+      syncGmailLink(t.closest('.gmrow'));
+    });
     function gmLinkClick(e) {   // always build the URL from the box at click time (never a stale or blank href)
       var a = e.target.closest && e.target.closest('a[data-gm-open]'); if (!a || (e.type === 'auxclick' && e.button !== 1)) return;
       e.preventDefault(); openGmail(a.closest('.gmrow'));
