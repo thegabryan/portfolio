@@ -744,7 +744,7 @@
   }
   /* "They replied, I replied back": one exchange, stamped with the stage and the follow-up count at that moment. Restarts the reminder. */
   function pipeExchange(id, now) {
-    var f = pipeFind(id); if (!f || f.stage === 'D') return false;
+    var f = pipeFind(id); if (!f) return false;
     if (!Array.isArray(f.ex)) f.ex = [];
     f.ex.push({ t: now || Date.now(), s: f.stage, n: stageLog(f, f.stage).length });
     pipeFix(f); save(); return true;
@@ -887,6 +887,13 @@
     return any;
   }
   /* Editing. A "To reach out" entry: name, link, note. */
+  /* the creator's note, edited straight from the Info popup (works for To reach out and follow-up entries) */
+  function setLeadNote(id, note) {
+    var x = S.outreach.follow.concat(S.outreach.todo).filter(function (y) { return y.id === id; })[0]; if (!x) return false;
+    x.note = cleanNote(note);
+    if (x.ms && S.outreach.clicks.indexOf(x.ms) >= 0) { if (x.note) S.outreach.notes[x.ms] = x.note; else delete S.outreach.notes[x.ms]; }
+    save(); return true;
+  }
   function editTodo(id, f) {
     var t = S.outreach.todo.filter(function (x) { return x.id === id; })[0]; if (!t) return false;
     var name = String(f.name || '').replace(/\s+/g, ' ').trim().slice(0, 120), url = String(f.url || '').trim().slice(0, 300);
@@ -1822,7 +1829,7 @@
     storageOK: function () { return !memoryOnly; },
     switchTo: switchTo, newBlock: newBlock, setRange: setRange, rangeExport: rangeExport, download: download, setNote: setNote, setNoteAt: setNoteAt, noteTarget: noteTarget, allNotes: allNotes, heartbeat: heartbeat, tick: tick,
     STAGE_LABEL: STAGE_LABEL, followPhase: followPhase, isWaiting: isWaiting,
-    pipeExchange: pipeExchange, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
+    pipeExchange: pipeExchange, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     exportAll: exportAll, importText: importText,
