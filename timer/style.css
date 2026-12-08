@@ -618,3 +618,20 @@ dialog.alarmdlg .alform #alT.bad, .alarmdlg .alpadv.bad { border-color: #d33; co
 .lstwork[hidden] { display: none; }
 .lstwork span { display: flex; gap: 6px; }
 .linksdlg .lkleadnote { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
+
+.linksdlg .airow { display: flex; gap: 8px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--line); }
+.linksdlg .airow a.chatlink { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; }
+.linksdlg .airow img { width: 18px; height: 18px; border-radius: 4px; }
+.lstdlg .lstbody { scrollbar-gutter: stable; padding-right: 12px; }
+
+.linksdlg .ytcard { border-top: 1px solid var(--line); }
+.linksdlg .ytcard .linkrow { border-top: 0; align-items: center; }
+.linksdlg .ytav { width: 40px; height: 40px; flex: none; }
+.linksdlg .ytpre { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.linksdlg .ytpre img { width: 14px; height: 14px; border-radius: 3px; }
+.linksdlg .ytmore { padding: 0 0 10px 50px; }
+.linksdlg .lstbody { flex: 1; min-height: 0; }
+.linksdlg .airow a.chatlink { text-decoration: none; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: none; font-size: 13px; }
+.linksdlg .ytrow .lbtns { display: flex; gap: 6px; flex-wrap: nowrap; }
+.linksdlg .ytrow .lbtns > * { white-space: nowrap; }
+.linksdlg .ytrow .lkmain { min-width: 120px; }
