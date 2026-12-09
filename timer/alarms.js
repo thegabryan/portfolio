@@ -185,10 +185,10 @@
     var esc2 = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     function showToast(g) {
       if (!tbox) { tbox = document.createElement('div'); tbox.id = 'vidToasts'; tbox.setAttribute('aria-live', 'polite'); document.body.appendChild(tbox); }
-      var v0 = g.videos[0], el = document.createElement('div'); el.className = 'vtoast';
+      var v0 = g.videos[0], el = document.createElement('div'); el.className = 'vtoast' + (g.fav ? ' fav' : '');
       el.innerHTML = '<button type="button" class="vx" aria-label="Close" title="Close (keeps it marked as new)">×</button>' +
         '<a class="vtimg" href="https://www.youtube.com/watch?v=' + v0.id + '" target="_blank" rel="noopener" data-open="1"><img src="https://i.ytimg.com/vi/' + v0.id + '/mqdefault.jpg" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></a>' +
-        '<div class="vtmain"><div class="vtwho">🎬 <b>' + esc2(g.name) + '</b> posted' + (g.videos.length > 1 ? ' ' + g.videos.length + ' videos' : ' a video') + '</div>' +
+        '<div class="vtmain"><div class="vtwho">' + (g.fav ? '⭐ ' : '') + '🎬 <b>' + esc2(g.name) + '</b> posted' + (g.videos.length > 1 ? ' ' + g.videos.length + ' videos' : ' a video') + '</div>' +
         g.videos.slice(0, 2).map(function (v) { return '<a class="vttitle" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener" data-one="' + v.id + '">' + esc2(v.title || v.id) + '</a>'; }).join('') +
         (g.videos.length > 2 ? '<div class="muted">+ ' + (g.videos.length - 2) + ' more</div>' : '') +
         '<div class="vtbtns"><a class="ghost vtbtn" href="https://www.youtube.com/watch?v=' + v0.id + '" target="_blank" rel="noopener" data-open="1">▶ Open video</a>' +
