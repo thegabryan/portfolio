@@ -85,7 +85,7 @@
 
 <dialog id="lstDlg" class="lstdlg">
   <h2>📋 Outreach lists</h2>
-  <div id="lstWork" class="lstwork" hidden role="alert"><b>Switch to 💼 Work now?</b><span><button type="button" class="primary" data-go>Switch</button><button type="button" class="ghost" data-later>Not now</button></span></div>
+  <div id="lstWork" class="lstwork" hidden role="alert"><h4>Switch to 💼 Work now?</h4><div class="lwrow"><button type="button" class="go" data-go>Switch</button><button type="button" data-later>Not now</button></div></div>
   <input type="search" id="lstSearch" class="lstsearch" placeholder="🔍 Search everyone: name, link, email, notes, source, stage, saved links…" maxlength="120" autocomplete="off" aria-label="Search the outreach lists">
   <div class="htabs lsttabs" id="lstTabs"></div>
   <div id="lstBody" class="lstbody"></div>
@@ -580,13 +580,15 @@
     var askWork = function () {   // like a linked site: offer to switch the timer to Work (a click on Switch = a commitment)
       var w = $('lstWork'); if (!w) return;
       if (S.active === 'work') { w.hidden = true; return; }
+      var r = $('lstDlg').getBoundingClientRect();   // to the right of the lists popup, tops level
+      w.style.top = Math.max(8, r.top) + 'px'; w.style.left = Math.max(8, Math.min(r.right + 12, innerWidth - 282)) + 'px';
       w.hidden = false; clearTimeout(askWork.t); askWork.t = setTimeout(function () { w.hidden = true; }, 8000);
     };
     $('lstWork').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return; $('lstWork').hidden = true;
       if (t.hasAttribute('data-go')) { TSA.alarmStop(); TSA.switchTo('work'); S = TSA.get(); renderAll(); showNotice('Switched to Work ✓'); }
     });
-    var open = function (tab) { var wasOpen = $('lstDlg').open; tab = tab === 'follow' ? 'due' : tab === 'done' ? 'D' : tab; if (tab) { lstTab = tab; lstQ = ''; $('lstSearch').value = ''; } lastLstHtml = ''; paintLists(); if (!$('lstDlg').open) $('lstDlg').showModal(); if (!wasOpen) askWork(); };
+    var open = function (tab) { var wasOpen = $('lstDlg').open; tab = tab === 'follow' ? 'due' : tab === 'done' ? 'D' : tab; if (tab) { lstTab = tab; lstQ = ''; $('lstSearch').value = ''; } lastLstHtml = ''; paintLists(); if (!$('lstDlg').open) { $('lstDlg').showModal(); var hh = $('lstDlg').querySelector('h2'); if (hh) { hh.setAttribute('tabindex', '-1'); hh.focus({ preventScroll: true }); } } if (!wasOpen) askWork(); };
     $('lstSearch').addEventListener('input', function () { lstQ = this.value; paintLists(); });
     $('lstSearch').addEventListener('keydown', function (e) { if (e.key === 'Escape' && this.value) { e.stopPropagation(); e.preventDefault(); this.value = ''; lstQ = ''; paintLists(); } });
     b.addEventListener('click', function () { open(); });
@@ -880,7 +882,7 @@
     });
     function openGmail(row) {
       var inp = row.querySelector('.gmq'); saveGmail(row);
-      if (!inp.value.trim()) { var ent = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; inp.value = TSA.gmailQuery(ent && ent.name); }
+      if (!inp.value.trim()) { var ent = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; inp.value = TSA.gmailFor(ent).q; }
       if (!inp.value.trim()) { $('lkMsg').textContent = 'Type something to search for'; inp.focus(); return; }
       syncGmailLink(row);
       window.open(TSA.gmailUrl(inp.value), '_blank', 'noopener');
