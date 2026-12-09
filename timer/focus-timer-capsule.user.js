@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.4
+// @version      2.5
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -482,6 +482,7 @@
 
     // ---------- drawing ----------
     const site = siteKey();
+    const isWA = location.hostname === 'web.whatsapp.com';   // (defined before the first draw)
     let promptShown = false;
     const draw = () => {
       const s = freshState();
@@ -568,19 +569,18 @@
     }
     function norm(u) { return String(u || '').split('#')[0].replace(/\/+$/, ''); }
     // WhatsApp Web: every chat has the same address, so the open contact is read from the chat header and turned into its own link
-    const isWA = location.hostname === 'web.whatsapp.com';
-    const waName = () => {
+    function waName() {
       if (!isWA) return '';
       const sel = ['#main header [data-testid="conversation-info-header-chat-title"]', '#main header span[title]', '#main header span[dir="auto"]', 'header span[dir="auto"]'];
       for (const q of sel) { const el = document.querySelector(q); const t = el && (el.getAttribute('title') || el.textContent || '').replace(/\s+/g, ' ').trim(); if (t) return t.slice(0, 80); }
       return '';
-    };
-    const pageUrl = () => {
+    }
+    function pageUrl() {
       const n = waName(); if (!n) return location.href;
       const digits = n.replace(/[\s\-().]/g, '');
       return /^\+?\d{7,15}$/.test(digits) ? `https://web.whatsapp.com/send?phone=${digits.replace(/^\+/, '')}` : `https://web.whatsapp.com/?chat=${encodeURIComponent(n)}`;   // the phone form really opens that chat
-    };
-    const pageTitle = () => { const n = waName(); return n ? `WhatsApp: ${n}` : (document.title || location.hostname); };
+    }
+    function pageTitle() { const n = waName(); return n ? `WhatsApp: ${n}` : (document.title || location.hostname); }
     function channels() { const c = get(K.chans, []); return Array.isArray(c) ? c : []; }
     function linkedTo() { const here = norm(pageUrl()); return channels().filter(c => (c.chats || []).some(u => norm(u) === here)); }
     const queueChat = (op, ch) => {
