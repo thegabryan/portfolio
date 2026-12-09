@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.3
+// @version      2.4
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -490,7 +490,7 @@
       plus.title = sites[site] ? `This site is linked to ${META[sites[site]][1]} — click to change` : 'Link this site to a timer';
       const lkd = linkedTo();
       chatb.classList.toggle('linked', !!lkd.length);
-      chatb.textContent = lkd.length ? '📁 ' + lkd[0].name.slice(0, 12) + (lkd.length > 1 ? ' +' + (lkd.length - 1) : '') : '📁';
+      chatb.textContent = '📁';   // always just the icon, so the pill keeps its size (green = this page is in a file; the name is in the tooltip)
       chatb.title = lkd.length ? 'In the file of ' + lkd.map(c => c.name).join(', ') : 'Add this page to a channel\'s file';
       face.classList.toggle('off', !s);
       const rg = get(K.ring, null), ringing = !!(rg && rg.on && Date.now() - Number(rg.at) < 6000);

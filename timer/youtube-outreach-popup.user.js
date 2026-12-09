@@ -1,0 +1,672 @@
+// ==UserScript==
+// @name         YouTube Outreach Popup
+// @namespace    local.youtube-outreach-popup
+// @version      2.3
+// @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
+// @match        https://www.youtube.com/*
+// @match        https://m.youtube.com/*
+// @match        https://gabryan.com/timer*
+// @match        https://www.gabryan.com/timer*
+// @run-at       document-idle
+// @noframes
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_registerMenuCommand
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  // Sites like YouTube forbid plain innerHTML (Trusted Types). Try it first; if the page refuses, build the same
+  // elements one by one (handles the simple tags, attributes and <style> blocks these scripts use).
+  const setHTML = (el, html) => {
+    try { el.innerHTML = html; if (el.firstChild || !html) return; } catch { /* blocked: build by hand */ }
+    const ents = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', times: '×', middot: '·', hellip: '…', ndash: '–', mdash: '—' };
+    const dec = s => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : (e in ents ? ents[e] : m));
+    const VOID = new Set(['br', 'hr', 'img', 'input']);
+    el.textContent = '';
+    const stack = [el], tag = /<!--[\s\S]*?-->|<\/([a-z0-9-]+)\s*>|<([a-z][a-z0-9-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|[^<]+|</gi;
+    let m;
+    while ((m = tag.exec(html))) {
+      const cur = stack[stack.length - 1];
+      if (m[1]) { if (stack.length > 1) stack.pop(); }
+      else if (m[2]) {
+        const n = document.createElement(m[2].toLowerCase());
+        for (const a of m[3].matchAll(/([^\s=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) n.setAttribute(a[1], dec(a[2] ?? a[3] ?? a[4] ?? ''));
+        cur.appendChild(n);
+        if (n.localName === 'style') { const end = html.indexOf('</style>', tag.lastIndex); n.textContent = html.slice(tag.lastIndex, end < 0 ? undefined : end); tag.lastIndex = end < 0 ? html.length : end + 8; }
+        else if (!m[4] && !VOID.has(n.localName)) stack.push(n);
+      } else if (!m[0].startsWith('<!--')) cur.appendChild(document.createTextNode(dec(m[0])));
+    }
+  };
+
+
+  // ---- settings ------------------------------------------------------
+  const TIMER_ORIGINS = ['https://gabryan.com', 'https://www.gabryan.com'];
+  const TIMER_PATH = '/timer';
+  const SNOOZE_MS = 24 * 60 * 60 * 1000;   // "Not now": that channel is not asked about again for a day
+  // --------------------------------------------------------------------
+
+  const P = 'youtube-outreach-popup:';
+  const K = { pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1' };
+  const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
+  const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
+  const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
+  const readMap = key => { const v = get(key, {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+
+  const isTimerSite = TIMER_ORIGINS.includes(location.origin) &&
+    (location.pathname === TIMER_PATH || location.pathname.startsWith(`${TIMER_PATH}/`));
+  const isTimerMain = isTimerSite && /^\/timer(\/(index\.html)?)?$/.test(location.pathname);   // the page that can apply requests
+
+  // A channel is recognised by its handle (@name) or id (channel/UC...), lower-cased.
+  const CHANNEL_IN_URL = /youtube\.com\/(@[^\s/?#"')]+|channel\/[^\s/?#"')]+|c\/[^\s/?#"')]+|user\/[^\s/?#"')]+)/gi;
+  const channelKeys = text => {
+    const keys = new Set();
+    for (const m of String(text || '').matchAll(CHANNEL_IN_URL)) { try { keys.add(decodeURIComponent(m[1]).toLowerCase()); } catch { keys.add(m[1].toLowerCase()); } }
+    return keys;
+  };
+
+  // ====================================================================
+  // Timer page: tell the YouTube side which channels are already known, deliver the requests
+  // ====================================================================
+  function startTimerPage() {
+    const DATA_KEY = 'tsa2_data';
+    const readData = () => { try { return JSON.parse(localStorage.getItem(DATA_KEY) || 'null'); } catch { return null; } };
+
+    const scanKnown = () => {
+      const data = readData();
+      if (!data || !data.outreach) return;
+      const o = data.outreach, texts = [];
+      (o.todo || []).forEach(t => texts.push(t.url, t.name));
+      (o.follow || []).forEach(f => texts.push(f.url, f.name));
+      Object.values(o.names || {}).forEach(v => texts.push(v));
+      Object.values(o.notes || {}).forEach(v => texts.push(v));
+      const keys = [...channelKeys(texts.join(' \n '))].sort();
+      if (JSON.stringify(keys) !== JSON.stringify(get(K.known, []))) set(K.known, keys);
+      // where each channel stands (shown on the YouTube pill): to reach out / outreached + follow-up date / finished...
+      const st = {}, rank = { todo: 4, active: 3, replied: 2, done: 2, stopped: 1, logged: 0 };
+      const put = (text, rec) => { for (const k of channelKeys(text)) { const cur = st[k]; if (!cur || (rank[rec.s] ?? 0) > (rank[cur.s] ?? 0) || ((rank[rec.s] ?? 0) === (rank[cur.s] ?? 0) && (rec.t || 0) > (cur.t || 0))) st[k] = rec; } };
+      (o.todo || []).forEach(t => put(`${t.url} ${t.name}`, { s: 'todo', t: t.added || 0 }));
+      (o.follow || []).forEach(f => put(`${f.url} ${f.name}`, { s: f.status || 'active', due: f.due || 0, n: f.count || 0, t: f.started || 0 }));
+      Object.values(o.names || {}).forEach(v => put(v, { s: 'logged', t: 0 }));
+      if (JSON.stringify(st) !== JSON.stringify(get(K.status, {}))) set(K.status, st);
+    };
+
+    const lastPost = {};
+    const deliver = () => {
+      if (!isTimerMain) return;
+      for (const item of readList(K.queue)) {
+        if (!item || !item.id || Date.now() - (lastPost[item.id] || 0) < 3000) continue;
+        lastPost[item.id] = Date.now();
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'lead', id: item.id, kind: item.kind, name: item.name, url: item.url, ts: item.ts, pic: item.pic || '', note: item.note || '' }, location.origin);
+      }
+    };
+    window.addEventListener('message', event => {
+      const msg = event.data;
+      if (event.origin !== location.origin || !msg || msg.channel !== 'timer-bridge' || msg.from !== 'page' || msg.type !== 'lead-ok') return;
+      const done = readList(K.queue).filter(i => i && i.id === msg.id);
+      set(K.queue, readList(K.queue).filter(i => !(i && i.id === msg.id)));
+      const chosen = readMap(K.chosen);
+      done.forEach(i => (i.keys || []).forEach(k => { delete chosen[k]; }));
+      set(K.chosen, chosen);
+      scanKnown();
+    });
+    const linkPosted = {};
+    const deliverLinks = () => {
+      if (!isTimerMain) return;
+      for (const q of readList(K.linkq)) {
+        if (!q || !q.qid || Date.now() - (linkPosted[q.qid] || 0) < 3000) continue;
+        linkPosted[q.qid] = Date.now();
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'links-add', qid: q.qid, keys: q.keys, links: q.links }, location.origin);
+      }
+    };
+    window.addEventListener('message', event => {
+      const msg = event.data;
+      if (event.origin !== location.origin || !msg || msg.channel !== 'timer-bridge' || msg.from !== 'page' || msg.type !== 'links-add-ok') return;
+      set(K.linkq, readList(K.linkq).filter(q => q && q.qid !== msg.qid));
+    });
+    // notes written on the YouTube pill: appended to the creator's note on the timer site (retried until the creator is found)
+    const notePosted = {};
+    const deliverNotes = () => {
+      if (!isTimerMain) return;
+      const all = readList(K.noteq), fresh = all.filter(q => q && q.qid && Date.now() - (q.ts || 0) < 7 * 24 * 3600 * 1000);
+      if (fresh.length !== all.length) set(K.noteq, fresh);
+      for (const q of fresh) {
+        if (Date.now() - (notePosted[q.qid] || 0) < 3000) continue;
+        notePosted[q.qid] = Date.now();
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'note-add', qid: q.qid, keys: q.keys, text: q.text }, location.origin);
+      }
+    };
+    window.addEventListener('message', event => {
+      const msg = event.data;
+      if (event.origin !== location.origin || !msg || msg.channel !== 'timer-bridge' || msg.from !== 'page' || msg.type !== 'note-ok') return;
+      set(K.noteq, readList(K.noteq).filter(q => q && q.qid !== msg.qid));
+    });
+    // emails picked on YouTube pages: set as the creator's email on the timer site
+    const mailPosted = {};
+    const deliverMails = () => {
+      if (!isTimerMain) return;
+      const all = readList(K.mailq), fresh = all.filter(q => q && q.qid && Date.now() - (q.ts || 0) < 7 * 24 * 3600 * 1000);
+      if (fresh.length !== all.length) set(K.mailq, fresh);
+      for (const q of fresh) {
+        if (Date.now() - (mailPosted[q.qid] || 0) < 3000) continue;
+        mailPosted[q.qid] = Date.now();
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'email-set', qid: q.qid, keys: q.keys, email: q.email }, location.origin);
+      }
+    };
+    window.addEventListener('message', event => {
+      const msg = event.data;
+      if (event.origin !== location.origin || !msg || msg.channel !== 'timer-bridge' || msg.from !== 'page' || msg.type !== 'email-ok') return;
+      set(K.mailq, readList(K.mailq).filter(q => q && q.qid !== msg.qid));
+    });
+    if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(K.queue, deliver);
+    window.addEventListener('storage', e => { if (e.key === DATA_KEY) scanKnown(); });
+    // channel profile pictures seen on YouTube; the timer site keeps those that belong to channels in its lists
+    let picsSig = '', picsAt = 0;
+    const sendPics = () => {
+      const m = readMap(K.pics), flat = {};
+      for (const [k, v] of Object.entries(m)) if (v && v.u) flat[k] = v.u;
+      const sig = JSON.stringify(flat);
+      if (sig === '{}' || (sig === picsSig && Date.now() - picsAt < 10000)) return;
+      picsSig = sig; picsAt = Date.now();
+      window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'pics', pics: flat }, location.origin);
+    };
+    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); if (isTimerMain) sendPics(); }, 2500);
+    scanKnown(); setTimeout(deliver, 1200);
+  }
+
+  // ====================================================================
+  // YouTube: the popup on a channel page
+  // ====================================================================
+  function startYouTube() {
+    // any page under a channel: /@name, /@name/featured|videos|shorts|streams|shows|playlists|posts|community|about…
+    const CHANNEL_PATH = /^\/(@[^/]+|channel\/UC[^/]+|c\/[^/]+|user\/[^/]+)(\/[^/]*)?\/?$/i;
+    let shownFor = '';               // channel key the popup was already shown for in this tab (until you leave it)
+    let host = null;
+    let pillState = null;            // the always-visible pill (null while a bigger popup is open)
+
+    const closePopup = () => { if (host) { host.remove(); host = null; } pillState = null; };
+    // a popup host: keys typed inside must not reach YouTube's own shortcuts
+    const mkHost = () => {
+      const h = document.createElement('div');
+      h.setAttribute('style', 'all:initial;position:fixed;top:72px;right:16px;z-index:2147483647;');
+      for (const t of ['keydown', 'keyup', 'keypress']) h.addEventListener(t, e => e.stopPropagation());
+      return h;
+    };
+    // after any popup closes: back to the small pill (only for the channel the page is showing)
+    const afterClose = () => {
+      closePopup();
+      const ch = readChannel();
+      if (ch && ch.name && shownFor === ch.urlKey) showPill(ch);
+    };
+    const NOTE_CSS = 'width:100%;min-height:64px;resize:vertical;padding:6px;border:1px solid #ccc;border-radius:8px;font:13px Roboto,Arial,sans-serif;margin-bottom:8px;color:#111;background:#fff';
+    // Enter = save, Shift+Enter / Ctrl+Enter = new line
+    const enterKeys = (ta, onEnter) => ta.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.shiftKey) return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) { const a = ta.selectionStart; ta.setRangeText('\n', a, ta.selectionEnd, 'end'); return; }
+      onEnter();
+    });
+
+    // The channel's profile picture: the header avatar, else the page's og:image; shrunk to 96 px
+    function readPic() {
+      const cand = [];
+      const hdr = document.querySelector('yt-page-header-renderer, #channel-header, ytd-c4-tabbed-header-renderer');
+      if (hdr) hdr.querySelectorAll('yt-avatar-shape img, yt-decorated-avatar-view-model img, #avatar img').forEach(i => cand.push(i.currentSrc || i.src));   // not the banner
+      cand.push((document.querySelector('meta[property="og:image"]') || {}).content || '');
+      for (const u of cand) {
+        if (/fcrop|=w\d+-/i.test(u || '')) continue;   // banners
+        if (!/^https:\/\/[a-z0-9.-]*(googleusercontent\.com|ggpht\.com|ytimg\.com)\//i.test(u || '')) continue;
+        return u.replace(/=s\d+([-a-z0-9]*)/i, '=s96$1').slice(0, 400);
+      }
+      return '';
+    }
+    let picDoneFor = '';
+    function savePic() {   // remember the picture for this channel (also when it is already in a list)
+      const ch = readChannel(); if (!ch || !ch.name) return;
+      const pic = readPic(); if (!pic) return;
+      picDoneFor = ch.urlKey;
+      const pm = readMap(K.pics), ks = [...ch.keys, 'n:' + ch.name.toLowerCase()];
+      if (ks.every(k => pm[k] && pm[k].u === pic)) return;
+      ks.forEach(k => { pm[k] = { u: pic, t: Date.now() }; });
+      set(K.pics, Object.fromEntries(Object.entries(pm).sort((a, b) => b[1].t - a[1].t).slice(0, 300)));
+    }
+
+    function readChannel() {
+      const m = CHANNEL_PATH.exec(location.pathname);
+      if (!m) return null;
+      let first; try { first = decodeURIComponent(m[1]); } catch { first = m[1]; }
+      const urlKey = first.toLowerCase();
+      const keys = new Set([urlKey]);
+      // The name comes only from the channel's own header (never from a video card or a leftover video title).
+      // og:title / the tab title are used only when they clearly belong to this channel; "YouTube" alone is never a name.
+      const bad = t => !t || /^(\(\d+\)\s*)?youtube$/i.test(t);
+      const clean = t => String(t || '').replace(/\s+/g, ' ').replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube\s*$/i, '').trim();
+      const hdr = document.querySelector('yt-page-header-renderer, yt-page-header-view-model, #channel-header, ytd-c4-tabbed-header-renderer');
+      let title = clean(((hdr && hdr.querySelector('h1, #channel-name #text, yt-dynamic-text-view-model h1')) || {}).textContent);
+      if (bad(title)) {
+        const ogUrl = ((document.querySelector('meta[property="og:url"]') || {}).content || '') + ' ' + ((document.querySelector('link[rel="canonical"]') || {}).href || '');
+        const same = channelKeys(ogUrl).has(urlKey) || ogUrl.toLowerCase().includes(urlKey);
+        title = same ? clean((document.querySelector('meta[property="og:title"]') || {}).content) : '';
+      }
+      if (bad(title) && hdr) {   // header present but the title not in an h1: first line of its text that is not the handle
+        title = clean((hdr.textContent || '').split(/[\n@]/)[0]);
+      }
+      if (bad(title)) title = '';   // not ready yet: the script asks again a moment later
+      return { urlKey, keys: [...keys], name: title.slice(0, 120), url: `https://www.youtube.com/${first.startsWith('@') ? encodeURIComponent(first).replace('%40', '@') : first}` };
+    }
+
+    function queueItem(kind, ch, at, note) {
+      const id = `yt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const queue = readList(K.queue);
+      queue.push({ id, kind, name: ch.name, url: ch.url, ts: at || Date.now(), keys: ch.keys, pic: readPic(), note: String(note || '').trim().slice(0, 1000) });
+      set(K.queue, queue);
+      const chosen = readMap(K.chosen); ch.keys.forEach(k => { chosen[k] = Date.now(); }); set(K.chosen, chosen);
+    }
+
+    // "I already outreached": ask when it happened (default now); follow-ups count from that date
+    function askWhen(root, ch, note) {
+      const pad = n => String(n).padStart(2, '0');
+      const stamp = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const box = root.querySelector('.box');
+      setHTML(box, `<span class="x" title="Not now">×</span><h4>When did you reach out?</h4><p class="name"></p>
+        <input type="datetime-local" class="when" style="width:100%;padding:6px;border:1px solid #ccc;border-radius:8px;font-size:13px;margin-bottom:8px">
+        <div class="row" style="flex-direction:row;flex-wrap:wrap"><button data-a="0">Now</button><button data-a="1">Yesterday</button><button data-a="2">2 days ago</button><button data-a="3">3 days ago</button></div>
+        <div class="row" style="margin-top:8px"><button class="main" data-a="save">Save (+1, start follow-ups)</button></div>`);
+      box.querySelector('.name').textContent = ch.name || ch.url;
+      const inp = box.querySelector('.when'); inp.max = stamp(new Date()); inp.value = stamp(new Date());
+      box.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (e.target.classList.contains('x')) { afterClose(); return; }
+        if (!b) return;
+        if (b.dataset.a !== 'save') { const d = new Date(); d.setDate(d.getDate() - (+b.dataset.a)); inp.value = stamp(d); return; }
+        let at = new Date(inp.value).getTime(); if (!(at > 0) || at > Date.now()) at = Date.now();
+        queueItem('done', ch, at, note);
+        setHTML(box, '<div class="ok">Counted +1 and follow-ups will start ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span></div>');
+        setTimeout(afterClose, 3500);
+      });
+    }
+
+    function showPopup(ch) {
+      closePopup();
+      host = mkHost();
+      const root = host.attachShadow({ mode: 'closed' });
+      setHTML(root, `
+        <style>
+          * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
+          .box { width:310px; padding:14px; border-radius:14px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 10px 30px rgba(0,0,0,.3); font-size:14px; }
+          h4 { margin:0 0 4px; font-size:14px; } .name { margin:0 0 10px; color:#444; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+          .row { display:flex; flex-direction:column; gap:6px; }
+          button { all:unset; cursor:pointer; text-align:center; padding:8px 10px; border-radius:10px; border:1px solid #ccc; background:#f4f4f4; font-size:13px; }
+          button:hover { background:#e8e8e8; } button.main { background:#2f6df6; border-color:#2f6df6; color:#fff; font-weight:600; } button.main:hover { background:#2459d1; }
+          .x { position:absolute; top:6px; right:10px; cursor:pointer; color:#777; font-size:16px; }
+          .ok { padding:6px 2px; font-weight:600; color:#1d6b35; }
+        </style>
+        <div class="box" style="position:relative">
+          <span class="x" title="Not now">×</span>
+          <h4>Add this creator to your outreach list?</h4>
+          <input class="nameIn" type="text" maxlength="120" title="The name saved on your timer site. Fix it here if it is wrong." style="width:100%;padding:6px;border:1px solid #ccc;border-radius:8px;font:13px Roboto,Arial,sans-serif;margin-bottom:8px;color:#111;background:#fff">
+          <textarea class="note" placeholder="Note about them (optional)" style="width:100%;min-height:52px;resize:vertical;padding:6px;border:1px solid #ccc;border-radius:8px;font:13px Roboto,Arial,sans-serif;margin-bottom:8px;color:#111;background:#fff"></textarea>
+          <div class="row">
+            <button class="main" data-k="todo">I want to outreach to them</button>
+            <button data-k="done">I already outreached (+1)</button>
+            <button data-k="later">Not now</button>
+          </div>
+        </div>`);
+      const nameIn = root.querySelector('.nameIn'); nameIn.value = ch.name || '';
+      for (const t of ['keydown', 'keyup', 'keypress']) nameIn.addEventListener(t, e => e.stopPropagation());
+      const cur = () => ({ ...ch, name: nameIn.value.trim().slice(0, 120) || ch.name });   // what you typed wins
+      const snooze = () => { const sn = readMap(K.snooze); ch.keys.forEach(k => { sn[k] = Date.now(); }); set(K.snooze, sn); };
+      const noteBox = root.querySelector('.note');
+      root.addEventListener('click', e => {
+        if (e.target.classList.contains('x')) { snooze(); afterClose(); return; }
+        const b = e.target.closest('button'); if (!b || !b.dataset.k) return;
+        const kind = b.dataset.k;
+        if (kind === 'later') { snooze(); afterClose(); return; }
+        if (kind === 'done') { askWhen(root, cur(), noteBox.value); return; }
+        queueItem(kind, cur(), 0, noteBox.value);
+        setHTML(root.querySelector('.box'), `<div class="ok">${kind === 'done' ? 'Counted +1 and follow-ups will start' : 'Added to “To reach out”'} ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span></div>`);
+        setTimeout(afterClose, 3500);
+      });
+      enterKeys(noteBox, () => noteBox.blur());   // Enter just leaves the box; the buttons decide what happens
+      document.documentElement.appendChild(host);
+    }
+
+    // ---- note popup (from the pill): one more line on the creator's note, with date and time
+    function showNote(ch) {
+      closePopup();
+      host = mkHost();
+      const root = host.attachShadow({ mode: 'closed' });
+      setHTML(root, `
+        <style>
+          * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
+          .box { width:310px; padding:14px; border-radius:14px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 10px 30px rgba(0,0,0,.3); font-size:14px; position:relative; }
+          h4 { margin:0 0 4px; font-size:14px; } .name { margin:0 0 8px; color:#444; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+          .btns { display:flex; gap:6px; } .hint { margin:6px 0 0; font-size:11px; color:#777; }
+          button { all:unset; cursor:pointer; text-align:center; padding:7px 10px; border-radius:10px; border:1px solid #ccc; background:#f4f4f4; font-size:13px; }
+          button.main { background:#2f6df6; border-color:#2f6df6; color:#fff; font-weight:600; }
+          .x { position:absolute; top:6px; right:10px; cursor:pointer; color:#777; font-size:16px; }
+          .ok { padding:6px 2px; font-weight:600; color:#1d6b35; }
+        </style>
+        <div class="box"><span class="x" title="Close">×</span>
+          <h4>Add a note</h4><p class="name"></p>
+          <textarea class="note" placeholder="Write the note…"></textarea>
+          <div class="btns"><button class="main" data-k="save">Save note</button><button data-k="no">Cancel</button></div>
+          <p class="hint">Enter saves · Shift+Enter new line. It is added to their note with the date and time.</p>
+        </div>`);
+      root.querySelector('.name').textContent = ch.name || ch.url;
+      const ta = root.querySelector('.note'); ta.setAttribute('style', NOTE_CSS);
+      const save = () => {
+        const text = ta.value.trim(); if (!text) { ta.focus(); return; }
+        const q = readList(K.noteq); q.push({ qid: `n-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys: ch.keys, text: text.slice(0, 1000), ts: Date.now() }); set(K.noteq, q);
+        setHTML(root.querySelector('.box'), '<div class="ok">Note saved ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span></div>');
+        setTimeout(afterClose, 2500);
+      };
+      root.addEventListener('click', e => {
+        if (e.target.classList.contains('x')) { afterClose(); return; }
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.k === 'no') afterClose(); else if (b.dataset.k === 'save') save();
+      });
+      enterKeys(ta, save);
+      ta.addEventListener('keydown', e => { if (e.key === 'Escape') afterClose(); });
+      document.documentElement.appendChild(host);
+      ta.focus();
+    }
+
+    // ---- clip: the selected text goes straight into the creator's note (with the page and the date), nothing is asked ----
+    let lastSel = { t: '', at: 0 };
+    document.addEventListener('selectionchange', () => { const t = String(window.getSelection ? window.getSelection() : '').trim(); if (t) lastSel = { t, at: Date.now() }; });
+    const selectedText = () => {
+      let t = String(window.getSelection ? window.getSelection() : '').trim();
+      if (!t) { const e = document.activeElement; if (e && e.selectionStart != null && e.value) t = e.value.slice(e.selectionStart, e.selectionEnd).trim(); }
+      if (!t && Date.now() - lastSel.at < 60000) t = lastSel.t;
+      return t;
+    };
+    function clipSelection(keys, name) {
+      const sel = selectedText().replace(/\s+/g, ' ').slice(0, 600);
+      if (!sel) { toast('Select some text first'); return; }
+      const id = WATCH_ID(), url = id ? `https://www.youtube.com/watch?v=${id}` : location.href.split('#')[0].slice(0, 250);
+      const title = document.title.replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube\s*$/i, '').slice(0, 80);
+      const text = `📎 "${sel}" — ${title} ${url}`.slice(0, 1000);
+      const q = readList(K.noteq); q.push({ qid: `n-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, text, ts: Date.now() }); set(K.noteq, q);
+      toast(`Clip saved to ${name || 'the creator'}'s note`);
+    }
+    // a small 📎 on video pages of creators in your lists (same place as the pill on channel pages)
+    let wHost = null, wFor = '';
+    const dropWatchPill = () => { if (wHost) { wHost.remove(); wHost = null; wFor = ''; } };
+    function tickWatchPill() {
+      const id = WATCH_ID(); if (!id) { dropWatchPill(); return; }
+      const v = readVideo(id); if (!v || !readList(K.known).includes(v.key)) { dropWatchPill(); return; }
+      if (wHost && wFor === v.key) return;
+      dropWatchPill();
+      wHost = mkHost(); wFor = v.key;
+      const root = wHost.attachShadow({ mode: 'closed' });
+      setHTML(root, `<style>
+          * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
+          .pill { display:flex; align-items:center; gap:4px; padding:4px 6px 4px 10px; border-radius:18px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:12px; white-space:nowrap; }
+          button { all:unset; cursor:pointer; padding:4px 8px; border-radius:12px; font-size:12px; background:#f0f0f0; } button:hover { background:#e0e0e0; }
+        </style><div class="pill"><span class="nm"></span><button data-p="clip" title="Save the selected text in this creator's note">📎 Clip</button></div>`);
+      const nm = ((document.querySelector('ytd-watch-metadata #owner #text a, #owner ytd-channel-name a') || {}).textContent || '').trim();
+      root.querySelector('.nm').textContent = nm ? nm.slice(0, 24) : '';
+      root.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+      root.addEventListener('click', e => { if (e.target.closest('button')) clipSelection([v.key], nm); });
+      document.documentElement.appendChild(wHost);
+    }
+
+    // ---- ✉️ next to every email on the page: one click sets it as the creator's email on the timer site ----
+    const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+    function mailKeys() {
+      const id = WATCH_ID();
+      if (id) { const v = readVideo(id); return v && readList(K.known).includes(v.key) ? [v.key] : null; }
+      const ch = readChannel(); return ch && isKnown(ch) ? ch.keys : null;
+    }
+    function mkMailBtn(email, keys) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'yop-mail'; b.dataset.email = email; b.title = `Set ${email} as this creator's email on your timer site`;
+      b.setAttribute('style', 'all:unset;cursor:pointer;margin:0 4px;padding:1px 7px;border-radius:10px;background:#2f6df6;color:#fff;font:600 11px Roboto,Arial,sans-serif;vertical-align:middle;');
+      b.textContent = '✉️ + Info';
+      b.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        const q = readList(K.mailq); q.push({ qid: `m-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, email, ts: Date.now() }); set(K.mailq, q);
+        b.textContent = '✓ Sent to Info'; b.style.background = '#1d6b35';
+      });
+      return b;
+    }
+    function scanEmails() {
+      const keys = mailKeys(); if (!keys) return;
+      const root = document.querySelector('#page-manager') || document.body; if (!root) return;
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.nodeValue.includes('@') && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('button.yop-mail')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+      const nodes = []; while (w.nextNode() && nodes.length < 40) nodes.push(w.currentNode);
+      for (const n of nodes) {
+        const emails = [...new Set(n.nodeValue.match(EMAIL_RE) || [])];
+        let at = n.nextSibling;
+        const have = new Set(); while (at && at.nodeType === 1 && at.classList && at.classList.contains('yop-mail')) { have.add(at.dataset.email); at = at.nextSibling; }
+        for (const em of emails) if (!have.has(em)) n.parentNode.insertBefore(mkMailBtn(em, keys), at);
+      }
+      for (const a of document.querySelectorAll('a[href^="mailto:"]')) {
+        const em = decodeURIComponent(a.getAttribute('href').slice(7).split('?')[0]).trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) continue;
+        const nx = a.nextSibling; if (nx && nx.nodeType === 1 && nx.classList && nx.classList.contains('yop-mail')) continue;
+        if (a.parentNode) a.parentNode.insertBefore(mkMailBtn(em, keys), nx);
+      }
+    }
+
+    // ---- the always-visible pill: where this creator stands + 🔗 links, 📝 note, 📁 their file on the timer site
+    const isKnown = ch => { const known = new Set(readList(K.known)), chosen = readMap(K.chosen); return ch.keys.some(k => known.has(k) || chosen[k]); };
+    function statusText(ch) {
+      const st = readMap(K.status); let rec = null;
+      for (const k of ch.keys) if (st[k]) rec = st[k];
+      if (!rec) return ch.keys.some(k => readMap(K.chosen)[k]) ? '⏳ Added · waiting for your timer site' : '✓ In your lists';
+      if (rec.s === 'todo') return '📌 To reach out';
+      if (rec.s === 'logged') return '✓ Outreached';
+      if (rec.s === 'replied') return '💬 Replied';
+      if (rec.s === 'stopped') return '⏹ Follow-ups stopped';
+      if (rec.s === 'done') return '✓ Outreached · all follow-ups done';
+      const d = (rec.due || 0) - Date.now();
+      return '✓ Outreached · follow-up ' + (d <= 0 ? 'due now' : 'in ' + Math.max(1, Math.round(d / 864e5)) + ' day' + (Math.max(1, Math.round(d / 864e5)) === 1 ? '' : 's'));
+    }
+    function showPill(ch) {
+      closePopup();
+      host = mkHost();
+      const root = host.attachShadow({ mode: 'closed' });
+      const known = isKnown(ch);
+      setHTML(root, `<style>
+          * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
+          .pill { display:flex; align-items:center; gap:4px; padding:4px 6px 4px 10px; border-radius:18px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:12px; white-space:nowrap; }
+          .st { margin-right:4px; }
+          button { all:unset; cursor:pointer; padding:4px 8px; border-radius:12px; font-size:12px; background:#f0f0f0; }
+          button:hover { background:#e0e0e0; } button.hot { background:#2f6df6; color:#fff; font-weight:600; }
+        </style>` + (known
+          ? '<div class="pill"><span class="st"></span><button data-p="links" class="lk"></button><button data-p="note">📝 Note</button><button data-p="clip" title="Save the selected text in their note">📎 Clip</button><button data-p="file" title="Open their 📁 Links on your timer site">📁 Links</button></div>'
+          : '<div class="pill"><button data-p="ask" class="hot">📌 Add to outreach</button></div>'));
+      pillState = { host, ch, root, known };
+      root.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // keeps the page's text selected
+      root.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        const p = b.dataset.p;
+        if (p === 'clip') { clipSelection(ch.keys, ch.name); return; }
+        if (p === 'ask') showPopup(ch);
+        else if (p === 'note') showNote(ch);
+        else if (p === 'links') { const f = freshAbout(ch); showAboutFull(ch, f.fresh); }
+        else if (p === 'file') window.open(`${TIMER_ORIGINS[0]}${TIMER_PATH}/?links=${encodeURIComponent(ch.keys[0])}`, '_blank', 'noopener');
+      });
+      document.documentElement.appendChild(host);
+      updatePill();
+    }
+    function updatePill() {
+      if (!pillState || host !== pillState.host) return;
+      const { ch, root } = pillState;
+      if (isKnown(ch) !== pillState.known) { showPill(ch); return; }
+      if (!pillState.known) return;
+      const st = root.querySelector('.st'), lk = root.querySelector('.lk'), t = statusText(ch);
+      if (st.textContent !== t) st.textContent = t;
+      const f = freshAbout(ch), lt = '🔗 Suggestions' + (f.fresh.length ? ' (' + f.fresh.length + ' new)' : '');
+      if (lk.textContent !== lt) lk.textContent = lt;
+      lk.className = 'lk' + (f.fresh.length ? ' hot' : '');
+    }
+    function tickPill() {
+      const ch = readChannel(); if (!ch || !ch.name || shownFor !== ch.urlKey) return;
+      if (!host) showPill(ch); else updatePill();
+    }
+
+    // ---- About page: website / social links the creator lists; offer to save them in the creator's file ----
+    const OWN_HOST = /(^|\.)(youtube\.com|youtu\.be|google\.com|googleusercontent\.com|ggpht\.com|gstatic\.com|ytimg\.com)$/i;
+    function readAboutLinks() {
+      const out = new Map();
+      for (const a of document.querySelectorAll('a[href]')) {
+        let u;
+        try {
+          u = new URL(a.href);
+          if (/(^|\.)youtube\.com$/i.test(u.hostname) && u.pathname === '/redirect') u = new URL(u.searchParams.get('q') || '');
+        } catch { continue; }
+        if (!/^https?:$/.test(u.protocol) || OWN_HOST.test(u.hostname)) continue;
+        if (!a.closest('ytd-channel-about-metadata-renderer, ytd-about-channel-renderer, yt-about-channel-view-model, ytd-engagement-panel-section-list-renderer, #links-section, #link-list-container, yt-channel-external-link-view-model, #page-header')) continue;
+        const url = u.href.replace(/\/$/, '');
+        const text = (a.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!out.has(url)) out.set(url, { url, title: (text && !/^https?:/i.test(text) ? text : u.hostname.replace(/^www\./, '')).slice(0, 80) });
+      }
+      // links that are only typed as text in the description (no <a>)
+      const TXT = 'yt-attributed-string, #description, #description-container, ytd-channel-about-metadata-renderer, yt-about-channel-view-model, yt-description-preview-view-model';
+      for (const el of document.querySelectorAll(TXT)) {
+        for (const m of (el.textContent || '').matchAll(/\bhttps?:\/\/[^\s<>"'\u200b)\]]+/gi)) {
+          let u; try { u = new URL(m[0].replace(/[.,;:!?]+$/, '')); } catch { continue; }
+          if (OWN_HOST.test(u.hostname)) continue;
+          const url = u.href.replace(/\/$/, '');
+          if (!out.has(url)) out.set(url, { url, title: u.hostname.replace(/^www\./, '') });
+        }
+      }
+      return [...out.values()].slice(0, 40);
+    }
+    // YouTube hides most links behind "and N more links" until the About tab is opened: read that number as a check
+    function hiddenLinkCount() {
+      const t = [...document.querySelectorAll('#page-header, yt-about-channel-view-model, ytd-channel-about-metadata-renderer, yt-description-preview-view-model')].map(e => e.textContent || '').join(' ');
+      const m = /(?:and\s+)?(\d+)\s+more\s+links?/i.exec(t);
+      return m ? +m[1] : 0;
+    }
+    function freshAbout(ch) {
+      const all = readAboutLinks(), seen = (readMap(K.aboutSeen)[ch.urlKey] || '').split('|');
+      return { all, fresh: all.filter(l => !seen.includes(l.url)), hidden: hiddenLinkCount() };
+    }
+    function showAboutFull(ch, links) {
+      const sigKey = ch.urlKey;
+      closePopup();
+      host = mkHost();
+      const root = host.attachShadow({ mode: 'closed' });
+      setHTML(root, `
+        <style>
+          * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
+          .box { width:330px; max-height:70vh; overflow:auto; padding:14px; border-radius:14px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 10px 30px rgba(0,0,0,.3); font-size:14px; position:relative; }
+          h4 { margin:0 0 4px; font-size:14px; } .name { margin:0 0 8px; color:#444; font-size:12px; }
+          label { display:flex; gap:8px; align-items:flex-start; padding:5px 0; font-size:13px; cursor:pointer; border-top:1px solid #eee; }
+          label span { overflow-wrap:anywhere; } label small { display:block; color:#777; font-size:11px; }
+          .btns { display:flex; gap:6px; margin-top:10px; }
+          button { all:unset; cursor:pointer; text-align:center; padding:7px 10px; border-radius:10px; border:1px solid #ccc; background:#f4f4f4; font-size:13px; }
+          button.main { background:#2f6df6; border-color:#2f6df6; color:#fff; font-weight:600; }
+          .x { position:absolute; top:6px; right:10px; cursor:pointer; color:#777; font-size:16px; }
+          .ok { padding:6px 2px; font-weight:600; color:#1d6b35; }
+        </style>
+        <div class="box"><span class="x" title="Not now">×</span>
+          <h4>Save these links in the creator's file?</h4><p class="name"></p>
+          <div class="list"></div>
+          <p class="found" style="margin:8px 0 0;font-size:11px;color:#777"></p>
+          <div class="btns"><button class="main" data-k="save">Save ticked</button><button data-k="rescan">Re-scan</button><button data-k="no">Not now</button></div>
+        </div>`);
+      root.querySelector('.name').textContent = ch.name || ch.url;
+      {
+        const info = freshAbout(ch);
+        root.querySelector('.found').textContent = `Found ${info.all.length} link${info.all.length === 1 ? '' : 's'} on this page` + (info.hidden && info.hidden > 0 ? ` · YouTube says ${info.hidden} more ${info.hidden === 1 ? 'is' : 'are'} hidden: open the About tab (…more), then press Re-scan` : '') + '.';
+      }
+      const list = root.querySelector('.list');
+      links.forEach((l, i) => {
+        const lab = document.createElement('label'), cb = document.createElement('input'), sp = document.createElement('span'), sm = document.createElement('small');
+        cb.type = 'checkbox'; cb.checked = true; cb.dataset.i = String(i);
+        sp.textContent = l.title; sm.textContent = l.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60); sp.appendChild(sm);
+        lab.appendChild(cb); lab.appendChild(sp); list.appendChild(lab);
+      });
+      const seen = () => { const m = readMap(K.aboutSeen), old = (m[sigKey] || '').split('|').filter(Boolean); m[sigKey] = [...new Set(old.concat(links.map(l => l.url)))].join('|'); set(K.aboutSeen, m); };
+      root.addEventListener('click', e => {
+        if (e.target.classList.contains('x')) { seen(); afterClose(); return; }
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.k === 'no') { seen(); afterClose(); return; }
+        if (b.dataset.k === 'rescan') { const f = freshAbout(ch); showAboutFull(ch, f.fresh); return; }
+        const chosen = [...root.querySelectorAll('input:checked')].map(c => links[+c.dataset.i]).filter(Boolean);
+        seen();
+        if (chosen.length) {
+          const q = readList(K.linkq); q.push({ qid: `l-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys: ch.keys, links: chosen }); set(K.linkq, q);
+        }
+        setHTML(root.querySelector('.box'), `<div class="ok">${chosen.length ? 'Saved ' + chosen.length + ' link' + (chosen.length > 1 ? 's' : '') + ' ✓<br><span style="font-weight:400;color:#555;font-size:12px">They reach your timer site when that page is open.</span>' : 'Nothing saved'}</div>`);
+        setTimeout(afterClose, 3000);
+      });
+      document.documentElement.appendChild(host);
+    }
+    // ---- watch page: a video you commented on (YouTube Timestamp Comments) goes to its creator's links ----
+    const WATCH_ID = () => (location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null);
+    function readVideo(id) {
+      const meta = p => ((document.querySelector(p) || {}).content || '').trim();
+      const vid = meta('meta[itemprop="videoId"]') || meta('meta[itemprop="identifier"]');
+      if (vid && vid !== id) return null;                          // the page still shows the previous video
+      const a = document.querySelector('ytd-watch-metadata ytd-video-owner-renderer a[href^="/@"], ytd-watch-metadata #owner a[href^="/@"], #owner a[href^="/@"], ytd-video-owner-renderer a[href^="/channel/"]');
+      if (!a) return null;
+      const m = CHANNEL_PATH.exec(new URL(a.href, location.origin).pathname); if (!m) return null;
+      let k = m[1]; try { k = decodeURIComponent(k); } catch { /* keep */ }
+      const title = ((document.querySelector('ytd-watch-metadata h1') || {}).textContent || '').trim() || document.title.replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube$/, '');
+      const pub = Date.parse(meta('meta[itemprop="datePublished"]') || meta('meta[itemprop="uploadDate"]'));
+      return { key: k.toLowerCase(), title, published: isFinite(pub) ? pub : 0 };
+    }
+    function toast(msg) {
+      const t = document.createElement('div');
+      t.setAttribute('style', 'all:initial;position:fixed;left:20px;bottom:70px;z-index:2147483647;background:#303030;color:#fff;padding:8px 14px;border-radius:8px;font:13px Roboto,Arial,sans-serif');
+      t.textContent = msg; document.documentElement.appendChild(t); setTimeout(() => t.remove(), 3500);
+    }
+    function checkWatch() {
+      const id = WATCH_ID(); if (!id) return;
+      const done = readMap(K.vids); if (done[id]) return;
+      let snap = null; try { snap = JSON.parse(localStorage.getItem('ytc:snapshot') || 'null'); } catch { /* none */ }
+      const vd = snap && snap.videos && snap.videos[id];
+      if (!vd || !Array.isArray(vd.comments) || !vd.comments.length) return;
+      const v = readVideo(id); if (!v || !readList(K.known).includes(v.key)) return;       // only creators already in your lists
+      const first = Math.min(...vd.comments.map(c => +c.created || Date.now()));
+      const q = readList(K.linkq);
+      q.push({ qid: `v-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys: [v.key], links: [{
+        url: `https://www.youtube.com/watch?v=${id}`, title: v.title || vd.title || id, kind: 'video',
+        thumb: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, published: v.published, commented: first }] });
+      set(K.linkq, q);
+      done[id] = Date.now(); set(K.vids, done);              // remembered here, so nothing is looked up again
+      toast('Video added to the creator\'s links');
+    }
+
+    function check() {
+      const ch = readChannel();
+      if (!ch) { closePopup(); shownFor = ''; return; }
+      if (!ch.name) return;                                   // the page has not filled in its details yet
+      const lastSaved = get(K.last, null);
+      if (!lastSaved || lastSaved.url !== ch.url || lastSaved.name !== ch.name) set(K.last, { name: ch.name, url: ch.url, ts: Date.now() });
+      savePic();
+      if (shownFor === ch.urlKey) return;
+      const known = new Set(readList(K.known)), chosen = readMap(K.chosen), snooze = readMap(K.snooze);
+      if (ch.keys.some(k => known.has(k) || chosen[k])) { shownFor = ch.urlKey; showPill(ch); return; }                  // already in a list: pill
+      if (ch.keys.some(k => snooze[k] && Date.now() - snooze[k] < SNOOZE_MS)) { shownFor = ch.urlKey; showPill(ch); return; } // said "Not now" today: pill
+      shownFor = ch.urlKey;
+      showPopup(ch);
+    }
+
+    // YouTube changes pages without reloading: look again after each navigation, once the page has settled
+    let timer = 0, lastHref = '';
+    const schedule = () => { clearTimeout(timer); closePopup(); dropWatchPill(); shownFor = ''; timer = setTimeout(check, 1600); };
+    document.addEventListener('yt-navigate-finish', schedule);
+    window.addEventListener('yt-navigate-finish', schedule);
+    window.addEventListener('popstate', schedule);
+    // safety net: if no navigation event fires, a change of address is noticed within a second
+    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); try { localStorage.setItem('yop:known', JSON.stringify(readList(K.known))); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
+    if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Ask about this channel now', () => {
+      const ch = readChannel();
+      if (!ch) { alert('Open a channel page first (youtube.com/@name).'); return; }
+      shownFor = ch.urlKey; showPopup(ch);
+    });
+    lastHref = location.href; schedule();
+  }
+
+  if (isTimerSite) startTimerPage();
+  else startYouTube();
+})();
