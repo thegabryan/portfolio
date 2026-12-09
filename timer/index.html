@@ -85,7 +85,7 @@
 
 <dialog id="lstDlg" class="lstdlg">
   <h2>📋 Outreach lists</h2>
-  <div id="lstWork" class="lstwork" hidden><b>Switch to 💼 Work now?</b><span><button type="button" class="primary" data-go>Switch</button><button type="button" class="ghost" data-later>Not now</button></span></div>
+  <div id="lstWork" class="lstwork" hidden role="alert"><b>Switch to 💼 Work now?</b><span><button type="button" class="primary" data-go>Switch</button><button type="button" class="ghost" data-later>Not now</button></span></div>
   <input type="search" id="lstSearch" class="lstsearch" placeholder="🔍 Search everyone: name, link, email, notes, source, stage, saved links…" maxlength="120" autocomplete="off" aria-label="Search the outreach lists">
   <div class="htabs lsttabs" id="lstTabs"></div>
   <div id="lstBody" class="lstbody"></div>
@@ -498,9 +498,11 @@
   var msgBadge = function (x) { if (!x.stage) return ''; var m = TSA.msgCounts(x); return ' · <span class="msgb" title="Messages you sent (first outreach + follow-ups + replies) · messages they sent">📤 ' + m.sent + ' · 📥 ' + m.got + '</span>'; };
   function row(x, kind, muted, btns) {
     if (kind === 'follow') muted += msgBadge(x);
-    return '<div class="lrow' + (TSA.newVideos(x).length ? ' hasnew' : '') + '"><div class="lmain">' + leadHtml(x) + '<div class="muted">' + muted + '</div>' + noteHtml(x) + '</div><div class="lbtns">' + chatBtns(x) + btns + pencil(x.id) + '</div></div>';
+    if (x.muteVids) muted += ' · <span class="mutedb" title="New-video alerts are off for this creator">🔕 videos silenced</span>';
+    var star = '<button type="button" class="ghost favb' + (x.fav ? ' on' : '') + '" data-fav="' + x.id + '" title="' + (x.fav ? 'Favorite: click to remove' : 'Mark as favorite (style and notifications only; the order does not change)') + '" aria-pressed="' + !!x.fav + '">' + (x.fav ? '⭐' : '☆') + '</button>';
+    return '<div class="lrow' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + '"><div class="lmain">' + leadHtml(x) + '<div class="muted">' + muted + '</div>' + noteHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div></div>';
   }
-  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
+  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
   var lstQ = '';
   var inTab = function (f, t) {
     if (t === 'ni') return !!f.ni;
@@ -534,7 +536,7 @@
   var lastTabsHtml = '';
   function paintLists() {
     var now = Date.now(), html = '', fl = TSA.followList(), td = TSA.todoList(), q = lstQ.trim().toLowerCase();
-    var cnt = { due: TSA.followDue(now).length, todo: td.length, 'new': TSA.newVideoEntries().length };
+    var cnt = { due: TSA.followDue(now).length, todo: td.length, 'new': TSA.newVideoEntries().length, fav: td.concat(fl).filter(function (x) { return x.fav; }).length };
     ['A', 'wait', 'B', 'C', 'D', 'ni'].forEach(function (t) { cnt[t] = fl.filter(function (f) { return inTab(f, t); }).length; });
     var th = STAGE_TABS.map(function (t) {
       return '<button type="button" class="ghost' + (!q && t[0] === lstTab ? ' on' : '') + (t[0] === 'due' && cnt.due ? ' hot' : '') + '" data-t="' + t[0] + '">' + t[1] + ' <i class="tcount">' + cnt[t[0]] + '</i></button>';
@@ -551,6 +553,9 @@
     } else if (lstTab === 'new') {
       var ne = TSA.newVideoEntries().map(function (x) { return { x: x, t: TSA.newVideos(x)[0].published }; }).sort(function (a, b) { return b.t - a.t; });
       html = ne.length ? ne.map(function (o) { var isT = !o.x.stage; return isT ? todoRow(o.x) : followRow(o.x, now); }).join('') : '<p class="muted">No new videos from the creators in your lists. ' + (TSA.feedChecked() ? '' : 'Install the <b>Timer New Videos</b> script and press 🎬 Check videos.') + '</p>';
+    } else if (lstTab === 'fav') {
+      var fv = td.filter(function (x) { return x.fav; }).map(function (x) { return todoRow(x); }).concat(fl.filter(function (x) { return x.fav; }).sort(function (a, b) { return (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || a.due - b.due; }).map(function (f) { return followRow(f, now); }));
+      html = fv.length ? fv.join('') : '<p class="muted">No favorites yet. Press ☆ on a creator to add one.</p>';
     } else if (lstTab === 'todo') {
       html = '<form id="todoForm" class="todoform"><input id="tdName" type="text" maxlength="120" placeholder="Name"><input id="tdUrl" type="text" maxlength="300" placeholder="Channel link"><input id="tdNote" type="text" maxlength="1000" placeholder="Note (optional)"><select id="tdSrc" aria-label="Source"><option value="">Source (auto)</option>' + TSA.pipeSources().map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '</select><button class="primary" type="submit">Add</button></form>' +
         (td.length ? td.map(todoRow).join('') : '<p class="muted">Nobody on the list. The YouTube userscript adds channels here, or add one above.</p>');
@@ -575,7 +580,7 @@
     var askWork = function () {   // like a linked site: offer to switch the timer to Work (a click on Switch = a commitment)
       var w = $('lstWork'); if (!w) return;
       if (S.active === 'work') { w.hidden = true; return; }
-      w.hidden = false; clearTimeout(askWork.t); askWork.t = setTimeout(function () { w.hidden = true; }, 20000);
+      w.hidden = false; clearTimeout(askWork.t); askWork.t = setTimeout(function () { w.hidden = true; }, 8000);
     };
     $('lstWork').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return; $('lstWork').hidden = true;
@@ -593,6 +598,7 @@
       if (d.vids) { openLinks(d.vids, true); return; }
       if (d.vidsSeen) { TSA.feedSeenNow(d.vidsSeen); S = TSA.get(); lastLstHtml = ''; renderFollow(); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); return; }
       if (d.links) { openLinks(d.links); return; }
+      if (d.fav) { var fx = TSA.followList().concat(TSA.todoList()).filter(function (y) { return y.id === d.fav; })[0]; TSA.setFav(d.fav, !(fx && fx.fav)); S = TSA.get(); lastLstHtml = ''; renderFollow(); return; }
       if (d.edit) { openEdit(d.edit); return; }
       if (d.fuDone) TSA.followDone(d.fuDone); else if (d.fuAdv) TSA.pipeAdvance(d.fuAdv); else if (d.fuNi) TSA.pipeNotInterested(d.fuNi, true); else if (d.fuStop) TSA.followStop(d.fuStop, 'stopped'); else if (d.fuReact) TSA.pipeNotInterested(d.fuReact, false);
       else if (d.tdDel) TSA.removeTodo(d.tdDel);
@@ -698,6 +704,15 @@
       S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
       window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'chat-link-ok', qid: m.qid, ok: ok }, location.origin);
     });
+    window.addEventListener('message', function (e) {   // an email picked on a YouTube page
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'email-set') return;
+      if (TSA.setEmailByKeys(m.keys, m.email)) {
+        S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
+        showNotice('Email saved: ' + m.email);
+        window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'email-ok', qid: m.qid }, location.origin);
+      }
+    });
     window.addEventListener('message', function (e) {   // a note written on the YouTube pill
       var m = e.data;
       if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'note-add') return;
@@ -777,10 +792,10 @@
         var isYt = hasUrl && /(^|\.)youtube\.com$|(^|\.)youtu\.be$/i.test(hostOf(x.url)), pic = TSA.picFor(x), letter = (x.name || x.url || '?').replace(/^\W+/, '').charAt(0).toUpperCase() || '?';
         var nv = TSA.newVideos(x).length, hasMore = !!(x.note || TSA.videosFor(x).length);
         ytHtml = '<div class="ytcard"><div class="linkrow gmrow ytrow" data-virtual="1"><span class="av ytav" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span>' +
-          '<div class="lkmain"><b>' + esc(x.name || x.url || 'Creator') + '</b>' + (hasUrl ? '<div class="muted ytpre">' + favImg(isYt ? 'youtube.com' : hostOf(x.url)) + ' ' + esc(String(x.url).replace(/^https?:\/\/(www\.)?/i, '')) + '</div>' : '') + '</div>' +
+          '<div class="lkmain"><b>' + esc(x.name || x.url || 'Creator') + '</b>' + (x.email ? '<div class="muted ytmail">✉️ ' + esc(x.email) + '</div>' : '') + (hasUrl ? '<div class="muted ytpre">' + favImg(isYt ? 'youtube.com' : hostOf(x.url)) + ' ' + esc(String(x.url).replace(/^https?:\/\/(www\.)?/i, '')) + '</div>' : '') + '</div>' +
           '<div class="lbtns">' + (hasUrl ? '<a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (isYt ? 'Open ↗' : 'Open ↗') + '</a><button type="button" class="ghost" data-yt-copy="1" title="Copy the channel link">Copy</button>' : '') + '</div></div>' +
           '<div class="ytmorebar">' + '<button type="button" class="ghost' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Notes and videos">' + (ytOpen ? '▾' : '▸') + ' Notes' + (TSA.videosFor(x).length ? ' & videos' : '') + (nv ? ' · <b>' + nv + ' new</b>' : hasMore ? ' ·' : '') + '</button>' + '</div>' +
-          (ytOpen ? '<div class="ytmore"><textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea><div id="linksVids"></div></div>' : '') + '</div>';
+          (ytOpen ? '<div class="ytmore"><label class="ytemail">✉️ Email <input id="lkEmail" type="text" maxlength="120" value="' + esc(x.email || '') + '" placeholder="name@example.com" aria-label="Creator email"></label><textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea><div id="linksVids"></div></div>' : '') + '</div>';
       }
       var aiHtml = cs.some(function (c) { return c.kind === 'chat'; }) ? '' : '<div class="airow">' +
         [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
@@ -831,6 +846,7 @@
     $('linksClose').addEventListener('click', function () { $('linksDlg').close(); });
     $('linksDlg').addEventListener('close', function () { linksFor = ''; linkEdit = ''; lastLstHtml = ''; renderFollow(); });
     $('linksDlg').addEventListener('input', function (e) { if (e.target.id === 'lkLeadNote' && linksFor) { TSA.setLeadNote(linksFor, e.target.value); S = TSA.get(); } });
+    $('linksDlg').addEventListener('change', function (e) { if (e.target.id === 'lkEmail' && linksFor) { TSA.setLeadEmail(linksFor, e.target.value); S = TSA.get(); lastLstHtml = ''; renderFollow(); paintLinks(); } });
     $('lkOpenAll').addEventListener('click', function () { var l = linksOf(); l.forEach(function (c) { window.open(c.url, '_blank', 'noopener'); }); $('lkMsg').textContent = l.length > 1 ? 'If only one tab opened, allow pop-ups for this site.' : ''; });
     $('lkCopyAll').addEventListener('click', function () {
       var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!x) return;
