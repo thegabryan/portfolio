@@ -1,0 +1,713 @@
+// ==UserScript==
+// @name         Focus Timer Capsule
+// @namespace    local.focus-timer-capsule
+// @version      2.3
+// @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
+// @match        *://*/*
+// @run-at       document-idle
+// @noframes
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_registerMenuCommand
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  // Sites like YouTube forbid plain innerHTML (Trusted Types). Try it first; if the page refuses, build the same
+  // elements one by one (handles the simple tags, attributes and <style> blocks these scripts use).
+  const setHTML = (el, html) => {
+    try { el.innerHTML = html; if (el.firstChild || !html) return; } catch { /* blocked: build by hand */ }
+    const ents = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', times: '×', middot: '·', hellip: '…', ndash: '–', mdash: '—' };
+    const dec = s => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : (e in ents ? ents[e] : m));
+    const VOID = new Set(['br', 'hr', 'img', 'input']);
+    el.textContent = '';
+    const stack = [el], tag = /<!--[\s\S]*?-->|<\/([a-z0-9-]+)\s*>|<([a-z][a-z0-9-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|[^<]+|</gi;
+    let m;
+    while ((m = tag.exec(html))) {
+      const cur = stack[stack.length - 1];
+      if (m[1]) { if (stack.length > 1) stack.pop(); }
+      else if (m[2]) {
+        const n = document.createElement(m[2].toLowerCase());
+        for (const a of m[3].matchAll(/([^\s=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) n.setAttribute(a[1], dec(a[2] ?? a[3] ?? a[4] ?? ''));
+        cur.appendChild(n);
+        if (n.localName === 'style') { const end = html.indexOf('</style>', tag.lastIndex); n.textContent = html.slice(tag.lastIndex, end < 0 ? undefined : end); tag.lastIndex = end < 0 ? html.length : end + 8; }
+        else if (!m[4] && !VOID.has(n.localName)) stack.push(n);
+      } else if (!m[0].startsWith('<!--')) cur.appendChild(document.createTextNode(dec(m[0])));
+    }
+  };
+
+
+  // ---- settings ------------------------------------------------------
+  const SITE_ORIGINS = ['https://gabryan.com', 'https://www.gabryan.com'];
+  const TIMER_PATH = '/timer';
+  const NOTES_PATH = '/notes';
+  const PROMPT_SECONDS = 5;   // how long the "switch timer?" question stays on screen
+  const TIMER_URL = 'https://gabryan.com/timer/';
+  const STALE_MS = 45000;            // the timer page stops a timer 30 s after it was last seen (Sleep keeps running)
+  const SNOOZE_MS = 30 * 60 * 1000;  // after "Not now" the same site does not ask again for this long
+  // --------------------------------------------------------------------
+
+  const P = 'focus-timer-capsule:';
+  const K = {
+    state: P + 'state:v1', sent: P + 'sent:v1', outbox: P + 'outbox:v1', pos: P + 'pos:v1',
+    sites: P + 'sites:v1', sitesAt: P + 'sites-at:v1', snooze: P + 'snooze:v1', cmd: P + 'cmd:v1',
+    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', stats: P + 'stats:v1'
+  };
+  const META = {
+    work: ['💼', 'Work'], paused: ['⏸️', 'Paused'], workflow: ['🛠️', 'Workflow'],
+    workout: ['🏋️', 'Workout'], eating: ['🍽️', 'Eating'], shower: ['🚿', 'Shower'], sleep: ['🌙', 'Sleep']
+  };
+  const ACTS = Object.keys(META);
+
+  const isOn = path => SITE_ORIGINS.includes(location.origin) &&
+    (location.pathname === path || location.pathname.startsWith(`${path}/`));
+  const isTimerSite = isOn(TIMER_PATH);
+  const isNotesSite = isOn(NOTES_PATH);
+
+  const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
+  const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
+  const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
+  const readMap = key => { const v = get(key, {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+  const pad2 = n => String(n).padStart(2, '0');
+  const clockText = ms => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  const dayText = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+  const durText = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h}h ${pad2(m)}m` : `${m}m`; };
+  const tagSlug = t => String(t || '').toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '').replace(/^-+|-+$/g, '');
+  const hashText = text => { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0; return h.toString(36); };
+  const saveSites = map => { set(K.sites, map); set(K.sitesAt, Date.now()); };   // the time lets the timer page keep a copy for the backup
+  const siteKey = () => location.hostname.replace(/^www\./, '').toLowerCase();
+
+  // The running timer as last published by the timer page (null when the page has been closed for a while).
+  function freshState() {
+    const s = get(K.state, null);
+    if (!s || typeof s !== 'object' || !META[s.act] || !s.since) return null;
+    if (s.act !== 'sleep' && Date.now() - (Number(s.seen) || 0) > STALE_MS) return null;
+    return s;
+  }
+
+  // ====================================================================
+  // 1. Timer page: publish the running timer, copy notes, day summary, switch requests
+  // ====================================================================
+  function queueNote(id, text, created) {
+    const outbox = readList(K.outbox);
+    if (outbox.some(item => item && item.id === id)) return;
+    outbox.push({ id, text, created: created || Date.now() });
+    set(K.outbox, outbox);
+  }
+
+  function startTimerPage() {
+    const DATA_KEY = 'tsa2_data';
+    let lastSig = '';
+    const readData = () => { try { return JSON.parse(localStorage.getItem(DATA_KEY) || 'null'); } catch { return null; } };
+
+    const noteItems = data => {
+      const items = [];
+      for (const seg of Array.isArray(data.segments) ? data.segments : []) {
+        if (!seg || !seg.note || !seg.end || !META[seg.act]) continue;
+        const note = String(seg.note), [icon, label] = META[seg.act];
+        const head = `${icon} ${label} ${clockText(seg.start)}–${clockText(seg.end)} (${durText((seg.end - seg.start) / 1000)})${seg.project ? ` · ${seg.project}` : ''}`;
+        const tags = [`#${seg.act}`, `#${dayText(seg.start)}`];
+        const project = tagSlug(seg.project);
+        if (project) tags.push(`#${project}`);
+        items.push({ id: `tm-${seg.act}-${seg.start}`, hash: hashText(note + '|' + (seg.project || '')), text: `${head}\n\n${note}\n\n${tags.join(' ')}`, created: seg.end });
+      }
+      return items;
+    };
+    const readSent = () => { const v = get(K.sent, null); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; };
+
+    // the channels of the outreach lists, for the 💬 button of the capsule on other pages
+    const picGet = (pics, it) => {
+      const m = /youtube\.com\/(@[^\s\/?#"')]+|channel\/[^\s\/?#"')]+|c\/[^\s\/?#"')]+|user\/[^\s\/?#"')]+)/i.exec(String(it.url || ''));
+      const ks = [];
+      if (m) { let k = m[1]; try { k = decodeURIComponent(k); } catch (e) { /* keep */ } ks.push(k.toLowerCase()); }
+      const n = String(it.name || '').replace(/\s+/g, ' ').trim().toLowerCase(); if (n) ks.push('n:' + n);
+      for (const k of ks) if (pics[k]) return pics[k];
+      return '';
+    };
+    const publishChannels = data => {
+      const o = data && data.outreach; if (!o) return;
+      const pf = it => { try { return String((o.pics && picGet(o.pics, it)) || ''); } catch (e) { return ''; } };
+      const cut = c => (Array.isArray(c) ? c : []).map(x => String(x && x.url || '').slice(0, 500)).filter(Boolean);
+      const list = [];
+      for (const t of (Array.isArray(o.todo) ? o.todo : [])) list.push({ id: t.id, name: String(t.name || t.url || 'creator').slice(0, 60), kind: 'todo', url: String(t.url || '').slice(0, 300), note: String(t.note || '').slice(0, 300), pic: pf(t), chats: cut(t.chats) });
+      for (const f of (Array.isArray(o.follow) ? o.follow : [])) list.push({ id: f.id, name: String(f.name || f.url || 'creator').slice(0, 60), kind: 'follow', status: String(f.status || ''), url: String(f.url || '').slice(0, 300), note: String(f.note || '').slice(0, 300), pic: pf(f), chats: cut(f.chats) });
+      const sig = JSON.stringify(list);
+      if (sig !== get(K.chans + ':sig', '')) { set(K.chans, list); set(K.chans + ':sig', sig); }
+    };
+    const chatPosted = {};
+    const deliverChats = () => {
+      for (const q of (Array.isArray(get(K.chatq, [])) ? get(K.chatq, []) : [])) {
+        if (!q || !q.qid || Date.now() - (chatPosted[q.qid] || 0) < 3000) continue;
+        chatPosted[q.qid] = Date.now();
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'chat-link', qid: q.qid, id: q.id, op: q.op, url: q.url, title: q.title, icon: q.icon || '' }, location.origin);
+      }
+    };
+    window.addEventListener('message', e => {
+      const m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'page' || m.type !== 'chat-link-ok') return;
+      set(K.chatq, (Array.isArray(get(K.chatq, [])) ? get(K.chatq, []) : []).filter(q => q && q.qid !== m.qid));
+    });
+    setInterval(deliverChats, 2000);
+    // today's numbers per timer (for the switcher popup of the capsule on other pages)
+    let lastStatsSig = '';
+    const publishStats = data => {
+      const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+      const ds = d0.getTime(), per = {};
+      ACTS.forEach(a => { per[a] = { sec: 0, runs: 0 }; });
+      const segs = Array.isArray(data.segments) ? data.segments : [];
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const g = segs[i];
+        if (!g || !per[g.act] || !g.end) continue;
+        if (g.end <= ds) { if (i < segs.length - 60) break; continue; }
+        per[g.act].sec += (g.end - Math.max(g.start, ds)) / 1000; per[g.act].runs++;
+      }
+      ACTS.forEach(a => { per[a].sec = Math.round(per[a].sec); });
+      const gl = (data.settings && data.settings.goals) || {}, goals = {};
+      for (const a of ['work', 'workout', 'paused']) if (gl[a] > 0) goals[a] = Math.round(gl[a]);
+      const stats = { day: ds, per, goals };
+      const sig = JSON.stringify(stats);
+      if (sig !== lastStatsSig) { lastStatsSig = sig; set(K.stats, stats); }
+    };
+    const scan = () => {
+      const data = readData();
+      if (!data || typeof data !== 'object') return;
+      const active = data.active && META[data.active] && data.activeSince ? data.active : null;
+      const state = active ? { act: active, since: Number(data.activeSince), project: String(data.liveProject || ''), seen: Number(data.lastSeen) || Date.now() } : null;
+      const sig = JSON.stringify(state);
+      if (sig !== lastSig) { lastSig = sig; set(K.state, state); }
+
+      publishChannels(data);
+      publishStats(data);
+
+      const items = noteItems(data);
+      let sent = readSent();
+      if (!sent) {                       // first run: old notes are not re-sent (menu command does that)
+        sent = {}; items.forEach(i => { sent[i.id] = i.hash; }); set(K.sent, sent); return;
+      }
+      let changed = false;
+      for (const item of items) {
+        if (sent[item.id] === item.hash) continue;
+        queueNote(sent[item.id] ? `${item.id}-${item.hash}` : item.id, item.text, item.created);
+        sent[item.id] = item.hash; changed = true;
+      }
+      if (changed) {
+        const keys = Object.keys(sent);
+        if (keys.length > 5000) keys.slice(0, keys.length - 5000).forEach(k => { delete sent[k]; });
+        set(K.sent, sent);
+      }
+    };
+
+    // The linked-sites list lives in Tampermonkey; a copy in the page's storage ('tsa2_capsule') goes into the
+    // backup file. The newer copy wins, so an Import (which stamps the copy with the import time) sends it back.
+    const CAPSULE_KEY = 'tsa2_capsule';
+    const cleanSites = map => {
+      const out = {};
+      if (map && typeof map === 'object') for (const [host, act] of Object.entries(map)) if (META[act] && typeof host === 'string' && host.length < 200) out[host] = act;
+      return out;
+    };
+    const syncSites = () => {
+      let page = null;
+      try { page = JSON.parse(localStorage.getItem(CAPSULE_KEY) || 'null'); } catch { page = null; }
+      const mine = cleanSites(readMap(K.sites)), mineAt = Number(get(K.sitesAt, 0)) || 0;
+      const pageAt = page && Number(page.at) || 0;
+      if (page && pageAt > mineAt) {
+        set(K.sites, cleanSites(page.sites)); set(K.sitesAt, pageAt);
+      } else if (!page || mineAt > pageAt || JSON.stringify(cleanSites(page.sites)) !== JSON.stringify(mine)) {
+        try { localStorage.setItem(CAPSULE_KEY, JSON.stringify({ sites: mine, at: mineAt || Date.now() })); } catch { /* ignore */ }
+        if (!mineAt) set(K.sitesAt, Date.now());
+      }
+    };
+    setInterval(syncSites, 3000);
+    syncSites();
+
+    // messages from the timer page: the "Send day summary" button, and answers to switch requests
+    window.addEventListener('message', event => {
+      if (event.origin !== location.origin) return;
+      const msg = event.data;
+      if (!msg || msg.channel !== 'timer-bridge' || msg.from !== 'page') return;
+      if (msg.type === 'summary') {
+        const text = String(msg.text || '').slice(0, 20000);
+        if (!text) return;
+        queueNote(String(msg.id || `tm-summary-${Date.now()}`), text, Number(msg.created) || Date.now());
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'queued', id: msg.id }, location.origin);
+      } else if (msg.type === 'switch-ok') {
+        const cmd = get(K.cmd, null);
+        if (cmd && cmd.id === msg.id) set(K.cmd, { ...cmd, handled: true });
+      }
+    });
+
+    // switch requests from the capsule on other pages
+    let lastCmd = '';
+    const handleCmd = () => {
+      const cmd = get(K.cmd, null);
+      if (!cmd || cmd.handled || !cmd.id || cmd.id === lastCmd || Date.now() - cmd.ts > 20000) return;
+      lastCmd = cmd.id;
+      window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'switch', id: cmd.id, act: cmd.act }, location.origin);
+    };
+    if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(K.cmd, handleCmd);
+    setInterval(handleCmd, 1000);
+
+    if (typeof GM_registerMenuCommand === 'function') {
+      GM_registerMenuCommand('Send ALL past timer notes to Url Notes', () => {
+        const data = readData();
+        if (!data || !confirm('Queue every note ever saved on the timer for your Url Notes site?')) return;
+        const sent = readSent() || {};
+        noteItems(data).forEach(i => { queueNote(i.id, i.text, i.created); sent[i.id] = i.hash; });
+        set(K.sent, sent);
+      });
+    }
+    window.addEventListener('storage', e => { if (e.key === DATA_KEY) scan(); });
+    // an alarm is ringing on the timer site: tell the capsules on other pages (the site writes a heartbeat)
+    let ringWas = false;
+    const scanRing = () => {
+      let r = null; try { r = JSON.parse(localStorage.getItem('tsa2_ring') || 'null'); } catch { /* ignore */ }
+      const on = !!(r && Date.now() - Number(r.at) < 5000);
+      if (on) set(K.ring, { on: true, kind: r.kind === 'cd' ? 'cd' : '', text: String(r.text || '⏰ Alarm').slice(0, 80), at: Date.now() });
+      else if (ringWas) set(K.ring, { on: false, at: Date.now() });
+      ringWas = on;
+    };
+    let lastStop = '';
+    const handleStop = () => {
+      const st = get(K.stop, null);
+      if (!st || !st.id || st.id === lastStop || Date.now() - st.ts > 15000) return;
+      lastStop = st.id;
+      window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'alarm-stop', id: st.id }, location.origin);
+      set(K.ring, { on: false, at: Date.now() }); ringWas = false;
+    };
+    if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(K.stop, handleStop);
+    setInterval(() => { scanRing(); handleStop(); }, 1000);
+    setInterval(scan, 2000);
+    scan();
+  }
+
+  // ====================================================================
+  // 2. Url Notes page: deliver the queued timer notes
+  // ====================================================================
+  function startNotesBridge() {
+    const CHANNEL = 'url-notes-bridge';
+    const send = () => window.postMessage({ channel: CHANNEL, from: 'userscript', type: 'outbox', items: readList(K.outbox) }, location.origin);
+    window.addEventListener('message', event => {
+      if (event.origin !== location.origin) return;
+      const d = event.data;
+      if (!d || d.channel !== CHANNEL || d.from !== 'page') return;
+      if (d.type === 'hello') send();
+      else if (d.type === 'ack' && Array.isArray(d.ids)) {
+        const done = new Set(d.ids.map(String));
+        const left = readList(K.outbox).filter(i => !done.has(String(i && i.id)));
+        if (left.length !== readList(K.outbox).length) set(K.outbox, left);
+      }
+    });
+    if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(K.outbox, () => { if (readList(K.outbox).length) send(); });
+    [0, 1500, 4000].forEach(ms => setTimeout(() => { if (readList(K.outbox).length) send(); }, ms));
+  }
+
+  // ====================================================================
+  // 3. Every other page: the capsule
+  // ====================================================================
+  function startCapsule() {
+    const host = document.createElement('div');
+    host.setAttribute('style', 'all:initial;position:fixed;left:12px;top:12px;z-index:2147483646;');
+    const root = host.attachShadow({ mode: 'closed' });
+    setHTML(root, `
+      <style>
+        * { box-sizing: border-box; font-family: system-ui,-apple-system,Segoe UI,sans-serif; }
+        .face { display:flex; align-items:center; gap:4px; padding:5px 6px 5px 12px; border-radius:999px; font-size:13px; font-weight:600; color:#222;
+                background:rgba(255,255,255,.45); border:1px solid rgba(120,120,120,.35); box-shadow:0 2px 10px rgba(0,0,0,.12);
+                backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); opacity:.7; transition:opacity .15s; cursor:pointer; user-select:none;
+                font-variant-numeric:tabular-nums; touch-action:none; white-space:nowrap; }
+        :host(:hover) .face, .face.on { opacity:1; }
+        .face.off { color:#666; }
+        /* a tint per running timer (same colors as the timer site) */
+        .face[data-act=work] { background:rgba(47,111,237,.34); border-color:rgba(47,111,237,.7); }
+        .face[data-act=paused] { background:rgba(154,163,178,.38); border-color:rgba(120,128,142,.6); }
+        .face[data-act=workflow] { background:rgba(217,115,31,.34); border-color:rgba(217,115,31,.7); }
+        .face[data-act=workout] { background:rgba(198,45,45,.32); border-color:rgba(198,45,45,.7); }
+        .face[data-act=eating] { background:rgba(106,168,79,.36); border-color:rgba(106,168,79,.7); }
+        .face[data-act=shower] { background:rgba(31,165,184,.34); border-color:rgba(31,165,184,.7); }
+        .face[data-act=sleep] { background:rgba(122,84,201,.34); border-color:rgba(122,84,201,.7); }
+        /* compact: the buttons only show while the mouse is over the pill */
+        .face { padding:4px 10px; }
+        :host(:hover) .face, .face.on { padding:4px 6px 4px 10px; }
+        :host(:not(:hover)) .face:not(.on) .chatb, :host(:not(:hover)) .face:not(.on) .plus { display:none; }
+        .face.ring { background:rgba(220,40,40,.88); color:#fff; border-color:#a00; opacity:1; animation:pulse .8s ease-in-out infinite; }
+        @keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(220,40,40,.7); } 50% { box-shadow:0 0 0 9px rgba(220,40,40,0); } }
+        .face.ring.cd { background:rgba(109,40,217,.92); border-color:#4c1d95; animation:pulsecd .8s ease-in-out infinite; }
+        @keyframes pulsecd { 0%,100% { box-shadow:0 0 0 0 rgba(109,40,217,.7); } 50% { box-shadow:0 0 0 9px rgba(109,40,217,0); } }
+        .stopb { all:unset; display:none; cursor:pointer; padding:2px 9px; border-radius:999px; background:#fff; color:#b00; font-size:12px; font-weight:700; }
+        .face.ring .stopb { display:inline-block; } .face.ring .plus { display:none; }
+        .plus { all:unset; cursor:pointer; width:20px; height:20px; border-radius:50%; text-align:center; line-height:20px; font-size:15px; font-weight:700; color:#444;
+                background:rgba(0,0,0,.08); }
+        .plus:hover { background:rgba(0,0,0,.18); }
+        .chatb { all:unset; cursor:pointer; min-width:20px; height:20px; padding:0 5px; border-radius:999px; text-align:center; line-height:20px; font-size:12px; font-weight:600; color:#444; background:rgba(0,0,0,.08); max-width:120px; overflow:hidden; text-overflow:ellipsis; }
+        .chatb:hover { background:rgba(0,0,0,.18); } .chatb.linked { background:#cfe9d6; color:#1d6b35; }
+        .face.ring .chatb { display:none; }
+        #chats { width:430px; max-width:calc(100vw - 24px); }
+        .tabs { display:flex; gap:5px; margin:0 0 8px; flex-wrap:wrap; }
+        .tabs button.sel { background:#2f6df6; color:#fff; border-color:#2f6df6; }
+        .clist { max-height:min(55vh,380px); overflow:auto; margin:0 -4px; padding:0 4px; }
+        .crow { display:flex; gap:8px; align-items:flex-start; padding:8px 0; border-top:1px solid #e4e4e4; }
+        .crow .av { position:relative; flex:none; width:28px; height:28px; border-radius:50%; overflow:hidden; background:#e4e4e4; color:#888; display:inline-flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; }
+        .crow .av img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+        .crow .cm { flex:1; min-width:0; }
+        .crow .nm { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .crow .lk { display:block; color:#2f6df6; font-size:11px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-decoration:none; }
+        .crow .nt { margin-top:4px; padding:4px 8px; border-left:3px solid #ddd; font-size:12px; font-weight:400; color:#333; white-space:normal; word-break:break-word; }
+        .crow .cb { display:flex; flex-direction:row; gap:5px; align-items:stretch; flex:none; }
+        .crow .cb a, .crow .cb button { all:unset; cursor:pointer; text-align:center; padding:4px 8px; border-radius:8px; border:1px solid #ccc; background:#f6f6f6; font-size:12px; white-space:nowrap; }
+        .crow .cb a:hover, .crow .cb button:hover { background:#eaeaea; }
+        .crow .cb .go, .crow .cb .on { padding:8px 12px; font-size:13px; }
+        .crow .cb a.open { width:30px; padding:0; display:flex; align-items:center; justify-content:center; font-size:16px; }
+        .crow .cb .go { background:#2f6df6; color:#fff; border-color:#2f6df6; font-weight:600; }
+        .crow .cb .on { background:#cfe9d6; color:#1d6b35; border-color:#9fcfae; }
+        .pop input { width:100%; padding:5px 8px; margin:4px 0 8px; border:1px solid #ccc; border-radius:8px; font-size:12px; color:#222; background:#fff; }
+        .pop .grp { color:#777; font-size:11px; margin:6px 0 3px; }
+        .pop .chan { display:flex; flex-wrap:wrap; gap:5px; }
+        .pop .okmsg { color:#1d6b35; font-weight:600; }
+        .plus.linked { background:#cfe9d6; color:#1d6b35; }
+        #sw { width:360px; max-width:calc(100vw - 24px); padding:10px; }
+        #sw .hd { display:flex; justify-content:space-between; align-items:center; margin:0 0 6px; font-size:12px; color:#555; }
+        #sw .hd b { font-size:13px; color:#222; }
+        #sw .tr { all:unset; display:flex; align-items:center; gap:6px; width:100%; box-sizing:border-box; padding:5px 6px; border-radius:8px; cursor:pointer; font-size:12px; border:1px solid transparent; }
+        #sw .tr:hover { background:#f0f0f0; }
+        #sw .tr.cur { background:#e5eefe; border-color:#9db9f3; font-weight:600; }
+        #sw .tr .e { flex:none; width:20px; text-align:center; font-size:14px; }
+        #sw .tr .t { flex:none; width:52px; font-variant-numeric:tabular-nums; }
+        #sw .tr .bar { flex:1; min-width:40px; height:6px; border-radius:3px; background:#e4e4e4; overflow:hidden; }
+        #sw .tr .bar i { display:block; height:100%; background:#2f6df6; }
+        #sw .tr .bar i.max { background:#d9731f; } #sw .tr .bar i.done { background:#2e9b4e; }
+        #sw .tr .g { flex:none; width:34px; text-align:right; color:#555; font-variant-numeric:tabular-nums; }
+        #sw .tr .n { flex:none; width:46px; text-align:right; color:#777; }
+        #sw .tr .p { flex:none; width:34px; text-align:right; color:#777; font-variant-numeric:tabular-nums; }
+        #sw .ft { display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11px; color:#777; }
+        #sw .ft button { padding:3px 8px; }
+        .pop { position:absolute; width:270px; padding:12px; border-radius:12px; background:#fff; color:#222; border:1px solid #ccc;
+               box-shadow:0 8px 28px rgba(0,0,0,.25); font-size:13px; font-weight:500; display:none; }
+        .pop.up { bottom:calc(100% + 8px); } .pop.down { top:calc(100% + 8px); }
+        .pop.left { left:0; } .pop.right { right:0; }
+        .pop.show { display:block; }
+        .pop h4 { margin:0 0 8px; font-size:13px; }
+        .pop .row { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px; }
+        .pop button { all:unset; cursor:pointer; padding:5px 8px; border-radius:8px; border:1px solid #ccc; background:#f6f6f6; font-size:12px; }
+        .pop button:hover { background:#eaeaea; }
+        .pop button.sel { background:#2f6df6; color:#fff; border-color:#2f6df6; }
+        .pop button.go { background:#2f6df6; color:#fff; border-color:#2f6df6; font-weight:600; }
+        .pop .site { display:flex; align-items:center; gap:6px; padding:3px 0; font-size:12px; }
+        .pop .site span { flex:1; overflow:hidden; text-overflow:ellipsis; }
+        .pop .small { color:#777; font-size:11px; margin:6px 0 2px; }
+        .pop .x { padding:1px 6px; }
+      </style>
+      <div class="face"><span class="txt"></span><button class="stopb" title="Stop the alarm">Stop</button><button class="chatb" title="Add this page to a channel's file">📁</button><button class="plus" title="Link this site to a timer">+</button></div>
+      <div class="pop" id="prompt"></div>
+      <div class="pop" id="menu"></div>
+      <div class="pop" id="chats"></div>
+      <div class="pop" id="sw"></div>`);
+    const face = root.querySelector('.face'), txt = root.querySelector('.txt'), plus = root.querySelector('.plus'), stopb = root.querySelector('.stopb');
+    const promptEl = root.getElementById ? root.getElementById('prompt') : root.querySelector('#prompt');
+    const menuEl = root.querySelector('#menu'), chatsEl = root.querySelector('#chats'), swEl = root.querySelector('#sw'), chatb = root.querySelector('.chatb');
+    (document.body || document.documentElement).appendChild(host);
+
+    // ---------- fixed size: the capsule keeps the same size on screen whatever the page zoom ----------
+    // The reference is the pixel ratio seen the first time the script ran (normally at 100% zoom);
+    // menu command "Capsule: use this page's zoom as 100%" sets it again.
+    if (!(Number(get(K.ref, 0)) > 0)) set(K.ref, window.devicePixelRatio || 1);
+    const SIZES = { small: 0.85, normal: 1, large: 1.25 };
+    const applyScale = () => {
+      const ref = Number(get(K.ref, 0)) || 1, size = SIZES[get(K.size, 'normal')] || 1;
+      host.style.transformOrigin = '0 0';
+      host.style.transform = `scale(${(size * ref / (window.devicePixelRatio || 1)).toFixed(4)})`;
+    };
+    applyScale();
+    if (typeof GM_registerMenuCommand === 'function') {
+      for (const [label, key] of [['small', 'small'], ['normal', 'normal'], ['large', 'large']]) {
+        GM_registerMenuCommand(`Capsule size: ${label}`, () => { set(K.size, key); applyScale(); place(); });
+      }
+      GM_registerMenuCommand("Capsule: use this page's zoom as 100%", () => { set(K.ref, window.devicePixelRatio || 1); applyScale(); place(); });
+    }
+
+    // ---------- position (shared by every site, drag to move, double-click to reset) ----------
+    const setXY = (x, y) => {
+      const r = host.getBoundingClientRect();
+      host.style.left = `${Math.min(Math.max(0, x), Math.max(0, innerWidth - r.width))}px`;
+      host.style.top = `${Math.min(Math.max(0, y), Math.max(0, innerHeight - r.height))}px`;
+      host.style.bottom = 'auto';
+    };
+    const place = () => {
+      const pos = get(K.pos, null);
+      if (pos && typeof pos.xr === 'number' && typeof pos.yr === 'number') {
+        const r = host.getBoundingClientRect();
+        setXY(pos.xr * Math.max(1, innerWidth - r.width), pos.yr * Math.max(1, innerHeight - r.height));
+      } else { const r = host.getBoundingClientRect(); setXY(12, innerHeight - r.height - 12); }
+      layoutPops();
+    };
+    const layoutPops = () => {
+      const r = host.getBoundingClientRect(), vert = r.top > 230 ? 'up' : 'down', horiz = r.left > innerWidth - 400 ? 'right' : 'left';
+      for (const el of [promptEl, menuEl, chatsEl, swEl]) { el.classList.remove('up', 'down', 'left', 'right'); el.classList.add(vert, horiz); }
+    };
+
+    let dragged = false;
+    face.addEventListener('pointerdown', down => {
+      if (down.button !== 0 || down.composedPath()[0] === plus || down.composedPath()[0] === stopb || down.composedPath()[0] === chatb) return;
+      const rect = host.getBoundingClientRect(), dx = down.clientX - rect.left, dy = down.clientY - rect.top, sx = down.clientX, sy = down.clientY;
+      dragged = false;
+      const move = ev => { if (!dragged && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return; dragged = true; setXY(ev.clientX - dx, ev.clientY - dy); layoutPops(); };
+      const up = () => {
+        removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true);
+        if (!dragged) return;
+        const r = host.getBoundingClientRect();
+        set(K.pos, { xr: r.left / Math.max(1, innerWidth - r.width), yr: r.top / Math.max(1, innerHeight - r.height) });
+        setTimeout(() => { dragged = false; }, 0);
+      };
+      addEventListener('pointermove', move, true); addEventListener('pointerup', up, true);
+    });
+    face.addEventListener('click', e => {
+      if (dragged) { dragged = false; return; }
+      if (e.composedPath()[0] === plus || e.composedPath()[0] === stopb || e.composedPath()[0] === chatb) return;
+      const open = swEl.classList.toggle('show');
+      face.classList.toggle('on', open);
+      if (open) { menuEl.classList.remove('show'); chatsEl.classList.remove('show'); promptEl.classList.remove('show'); buildSwitcher(); layoutPops(); }
+    });
+    stopb.addEventListener('click', e => {
+      e.stopPropagation();
+      set(K.stop, { id: `s-${Date.now().toString(36)}`, ts: Date.now() });
+      set(K.ring, { on: false, at: Date.now() });
+      draw();
+    });
+    face.addEventListener('dblclick', e => { if (e.composedPath()[0] === plus) return; set(K.pos, null); place(); });
+    addEventListener('resize', () => { applyScale(); place(); });
+    try { matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => { applyScale(); place(); }); } catch { /* ignore */ }
+    if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(K.pos, place);
+    face.title = 'Click: switch timer · Drag: move · Double-click: reset position';
+
+    // ---------- drawing ----------
+    const site = siteKey();
+    let promptShown = false;
+    const draw = () => {
+      const s = freshState();
+      const sites = readMap(K.sites);
+      plus.classList.toggle('linked', !!sites[site]);
+      plus.title = sites[site] ? `This site is linked to ${META[sites[site]][1]} — click to change` : 'Link this site to a timer';
+      const lkd = linkedTo();
+      chatb.classList.toggle('linked', !!lkd.length);
+      chatb.textContent = lkd.length ? '📁 ' + lkd[0].name.slice(0, 12) + (lkd.length > 1 ? ' +' + (lkd.length - 1) : '') : '📁';
+      chatb.title = lkd.length ? 'In the file of ' + lkd.map(c => c.name).join(', ') : 'Add this page to a channel\'s file';
+      face.classList.toggle('off', !s);
+      const rg = get(K.ring, null), ringing = !!(rg && rg.on && Date.now() - Number(rg.at) < 6000);
+      face.classList.toggle('ring', ringing);
+      face.classList.toggle('cd', ringing && rg.kind === 'cd');   // a countdown timer: purple, no clock emoji
+      if (ringing) {
+        const rt = String(rg.text || '⏰ Alarm');   // the alarm's message and time, as written on the timer site
+        txt.textContent = rt.length > 44 ? rt.slice(0, 43) + '…' : rt;
+        face.title = rt;
+        return;
+      }
+      face.title = 'Click: switch timer · Drag: move · Double-click: reset position';
+      if (s) face.dataset.act = s.act; else delete face.dataset.act;
+      if (!s) {
+        txt.textContent = '⏱ timer off';
+        document.documentElement.removeAttribute('data-focus-timer');
+      } else {
+        const [icon, label] = META[s.act], sec = Math.max(0, Math.floor((Date.now() - s.since) / 1000));
+        txt.textContent = `${icon} ${sec >= 3600 ? Math.floor(sec / 3600) + ':' : ''}${pad2(Math.floor((sec % 3600) / 60))}:${pad2(sec % 60)}`;
+        face.title = `${label} · click: switch timer · drag: move · double-click: reset position`;
+        // read by the Make Highlights & Notes script to tag the notes it sends
+        document.documentElement.setAttribute('data-focus-timer', JSON.stringify({ act: s.act, project: s.project || '', since: s.since }));
+      }
+    };
+    draw(); place();
+    setInterval(draw, 1000);
+    setInterval(() => { if (swEl.classList.contains('show') && !swEl.matches(':hover')) buildSwitcher(); }, 3000);
+    if (typeof GM_addValueChangeListener === 'function') {
+      GM_addValueChangeListener(K.state, draw);
+      GM_addValueChangeListener(K.ring, draw);
+      GM_addValueChangeListener(K.sites, draw);
+      GM_addValueChangeListener(K.chans, draw);
+    }
+
+    // ---------- menu: link this site to a timer ----------
+    const closeAll = () => { menuEl.classList.remove('show'); chatsEl.classList.remove('show'); swEl.classList.remove('show'); face.classList.remove('on'); };
+    const buildMenu = () => {
+      const sites = readMap(K.sites), cur = sites[site], entries = Object.entries(sites);
+      setHTML(menuEl, `<h4>${site}</h4><div class="small">When I open this site, offer to switch to:</div><div class="row"></div>` +
+        (cur ? '<div class="row"><button data-remove>Remove this site</button></div>' : '') +
+        (entries.length ? '<div class="small">All linked sites</div>' + entries.map(([h, a]) =>
+          `<div class="site"><span>${h} → ${META[a] ? META[a][0] + ' ' + META[a][1] : a}</span><button class="x" data-del="${h}" title="Remove">×</button></div>`).join('') : ''));
+      const row = menuEl.querySelector('.row');
+      ACTS.forEach(a => {
+        const b = document.createElement('button');
+        b.textContent = `${META[a][0]} ${META[a][1]}`; b.dataset.act = a;
+        if (a === cur) b.className = 'sel';
+        row.appendChild(b);
+      });
+    };
+    plus.addEventListener('click', e => {
+      e.stopPropagation();
+      chatsEl.classList.remove('show'); swEl.classList.remove('show');   // only one popup at a time
+      const open = menuEl.classList.toggle('show');
+      face.classList.toggle('on', open);
+      if (open) { promptEl.classList.remove('show'); buildMenu(); layoutPops(); }
+    });
+    menuEl.addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return;
+      const sites = readMap(K.sites);
+      if (t.dataset.act) { sites[site] = t.dataset.act; saveSites(sites); closeAll(); const sn = readMap(K.snooze); delete sn[site]; set(K.snooze, sn); }
+      else if (t.hasAttribute('data-remove')) { delete sites[site]; saveSites(sites); closeAll(); }
+      else if (t.dataset.del) { delete sites[t.dataset.del]; saveSites(sites); buildMenu(); }
+      draw();
+    });
+    document.addEventListener('pointerdown', e => { if (!e.composedPath().includes(host)) closeAll(); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); }, true);
+
+    // ---------- 💬 link this page (an AI chat) to a channel of the outreach lists ----------
+    function pageIcon() {   // the page's own favicon, else the site's /favicon.ico
+      try {
+        const l = [...document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')].find(x => x.href && !/^data:/i.test(x.href));
+        return (l ? l.href : location.origin + '/favicon.ico').slice(0, 400);
+      } catch (e) { return ''; }
+    }
+    function norm(u) { return String(u || '').split('#')[0].replace(/\/+$/, ''); }
+    // WhatsApp Web: every chat has the same address, so the open contact is read from the chat header and turned into its own link
+    const isWA = location.hostname === 'web.whatsapp.com';
+    const waName = () => {
+      if (!isWA) return '';
+      const sel = ['#main header [data-testid="conversation-info-header-chat-title"]', '#main header span[title]', '#main header span[dir="auto"]', 'header span[dir="auto"]'];
+      for (const q of sel) { const el = document.querySelector(q); const t = el && (el.getAttribute('title') || el.textContent || '').replace(/\s+/g, ' ').trim(); if (t) return t.slice(0, 80); }
+      return '';
+    };
+    const pageUrl = () => {
+      const n = waName(); if (!n) return location.href;
+      const digits = n.replace(/[\s\-().]/g, '');
+      return /^\+?\d{7,15}$/.test(digits) ? `https://web.whatsapp.com/send?phone=${digits.replace(/^\+/, '')}` : `https://web.whatsapp.com/?chat=${encodeURIComponent(n)}`;   // the phone form really opens that chat
+    };
+    const pageTitle = () => { const n = waName(); return n ? `WhatsApp: ${n}` : (document.title || location.hostname); };
+    function channels() { const c = get(K.chans, []); return Array.isArray(c) ? c : []; }
+    function linkedTo() { const here = norm(pageUrl()); return channels().filter(c => (c.chats || []).some(u => norm(u) === here)); }
+    const queueChat = (op, ch) => {
+      const q = Array.isArray(get(K.chatq, [])) ? get(K.chatq, []) : [];
+      const here = pageUrl();
+      q.push({ qid: `q-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, id: ch.id, op, url: here, title: pageTitle(), icon: pageIcon() });
+      set(K.chatq, q);
+      const list = channels();   // show the change at once; the timer page confirms it when it is open
+      for (const c of list) if (c.id === ch.id) c.chats = op === 'remove' ? (c.chats || []).filter(u => norm(u) !== norm(here)) : [...(c.chats || []), here];
+      set(K.chans, list);
+    };
+    let chatFilter = '', chatTab = '';
+    const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
+    const buildChats = () => {
+      const lk = linkedTo(), list = channels(), f = chatFilter.trim().toLowerCase();
+      const tabs = [['todo', 'To reach out', c => c.kind === 'todo'], ['follow', 'Follow-ups', c => c.kind === 'follow' && c.status === 'active'], ['done', 'Finished', c => c.kind === 'follow' && c.status !== 'active']];
+      if (!chatTab) chatTab = (lk[0] && (tabs.find(t => t[2](lk[0])) || [])[0]) || 'todo';
+      const cur = tabs.find(t => t[0] === chatTab) || tabs[0];
+      let h = `<h4>📁 Add this page to a channel's file</h4><div class="small">${esc(pageTitle().slice(0, 70))}</div>${isWA && !waName() ? '<div class="small">Open a chat first, then add it.</div>' : ''}`;
+      if (!list.length) h += '<div class="small">No channels yet. Add them in your timer\'s Outreach lists (or from YouTube).</div>';
+      else {
+        h += '<div class="tabs">' + tabs.map(t => `<button data-tab="${t[0]}"${t[0] === cur[0] ? ' class="sel"' : ''}>${t[1]} (${list.filter(t[2]).length})</button>`).join('') + '</div>';
+        h += '<input type="text" placeholder="Search channel…" data-q><div class="clist">';
+        const g = list.filter(cur[2]).filter(c => !f || c.name.toLowerCase().includes(f));
+        h += g.length ? g.map(c => {
+          const on = lk.some(x => x.id === c.id), url = safeUrl(c.url), pic = /^https:\/\//i.test(c.pic || '') ? c.pic : '';
+          return `<div class="crow"><span class="av">${esc((c.name || '?').trim().charAt(0).toUpperCase())}${pic ? `<img src="${esc(pic)}" referrerpolicy="no-referrer" alt="">` : ''}</span>` +
+            `<div class="cm"><div class="nm">${esc(c.name)}</div>${url ? `<a class="lk" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(url.replace(/^https?:\/\/(www\.)?/i, ''))}</a>` : ''}` +
+            `${c.note ? `<div class="nt">${esc(c.note)}</div>` : ''}</div>` +
+            `<div class="cb">` +
+            (on ? `<button class="on" data-unlink="${esc(c.id)}" title="Click to remove from the file">Added ✓ · Remove</button>` : `<button class="go" data-link="${esc(c.id)}">Add this page to the list</button>`) +
+            (url ? `<a class="open" href="${esc(url)}" target="_blank" rel="noopener" title="Open the channel in a new tab" aria-label="Open the channel in a new tab">↗</a>` : '') + '</div></div>';
+        }).join('') : '<div class="small">Nobody here.</div>';
+        h += '</div>';
+      }
+      setHTML(chatsEl, h);
+      for (const im of chatsEl.querySelectorAll('img')) im.addEventListener('error', () => im.remove());
+      const inp = chatsEl.querySelector('[data-q]');
+      if (inp) { inp.value = chatFilter; for (const ev of ['keydown', 'keyup', 'keypress']) inp.addEventListener(ev, e => e.stopPropagation()); inp.addEventListener('input', () => { chatFilter = inp.value; const p = inp.selectionStart; buildChats(); const n = chatsEl.querySelector('[data-q]'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (x) { /* ignore */ } } }); }
+    };
+    chatb.addEventListener('click', e => {
+      e.stopPropagation();
+      menuEl.classList.remove('show'); swEl.classList.remove('show');   // only one popup at a time
+      const open = chatsEl.classList.toggle('show');
+      face.classList.toggle('on', open);
+      if (open) { promptEl.classList.remove('show'); chatFilter = ''; chatTab = ''; buildChats(); layoutPops(); }
+    });
+    chatsEl.addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return;
+      const list = channels();
+      if (t.dataset.tab) { chatTab = t.dataset.tab; buildChats(); return; }
+      if (t.dataset.link) {
+        const ch = list.find(c => c.id === t.dataset.link); if (!ch) return;
+        if (!(isWA && !waName()) && !linkedTo().some(c => c.id === ch.id)) queueChat('add', ch);
+      } else if (t.dataset.unlink) {
+        const ch = list.find(c => c.id === t.dataset.unlink); if (ch) queueChat('remove', ch);
+      }
+      buildChats(); draw();
+    });
+
+    // ---------- click on the pill: switch timers, with today's numbers ----------
+    const buildSwitcher = () => {
+      const st = get(K.stats, null), live = freshState(), raw = get(K.state, null);
+      const now = Date.now(), d0 = new Date(); d0.setHours(0, 0, 0, 0);
+      const sameDay = st && st.day === d0.getTime();
+      const dayElapsed = Math.max(60, (now - d0.getTime()) / 1000);
+      const rows = ACTS.map(a => {
+        let sec = sameDay ? (st.per[a] || {}).sec || 0 : 0, runs = sameDay ? (st.per[a] || {}).runs || 0 : 0;
+        if (live && live.act === a) { sec += Math.max(0, (now - Math.max(live.since, d0.getTime())) / 1000); runs++; }
+        const goal = sameDay && st.goals ? st.goals[a] : 0;
+        let bar = '', gp = '';
+        if (goal) {
+          const pct = Math.round(sec / goal * 100), max = a === 'paused';
+          bar = `<span class="bar"><i class="${max ? (pct > 100 ? 'max' : '') : (pct >= 100 ? 'done' : '')}" style="width:${Math.min(100, pct)}%"></i></span>`; gp = `${pct}%`;
+        } else bar = '<span class="bar" style="background:none"></span>';
+        const share = Math.round(sec / dayElapsed * 100);
+        const cur = live && live.act === a;
+        return `<button class="tr${cur ? ' cur' : ''}" data-act="${a}" title="${META[a][1]}${goal ? (a === 'paused' ? ' · max ' : ' · goal ') + durText(goal) : ''}"><span class="e">${META[a][0]}</span><span class="t">${durText(sec)}</span>${bar}<span class="g">${gp}</span><span class="n">${runs} run${runs === 1 ? '' : 's'}</span><span class="p">${share}%</span></button>`;
+      }).join('');
+      const asOf = !live && raw && raw.seen ? `as of ${clockText(raw.seen)} (timer page closed)` : (!st ? 'open the timer page once to load numbers' : 'today');
+      setHTML(swEl, `<div class="hd"><b>Timers</b><span>time · goal · runs · day share</span></div>${rows}<div class="ft"><span>${asOf}</span><button data-site>Open timer site ↗</button></div>`);
+    };
+    swEl.addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return;
+      if (t.hasAttribute('data-site')) { window.open(TIMER_URL, '_blank', 'noopener'); return; }
+      const act = t.dataset.act; if (!act) return;
+      const live = freshState();
+      switchTo(live && live.act === act && act !== 'paused' ? 'paused' : act);   // clicking the running one stops it
+      setTimeout(buildSwitcher, 1500);
+    });
+
+    // ---------- the "switch timer?" prompt ----------
+    const switchTo = act => {
+      const s = freshState(), id = `c-${Date.now().toString(36)}`;
+      if (!s) { window.open(`${TIMER_URL}?switch=${act}`, '_blank', 'noopener'); return; }   // timer page is closed
+      set(K.cmd, { id, act, ts: Date.now() });
+      // if no open timer page picks it up in a moment (e.g. only the dashboard is open), open the page with the switch pre-set
+      setTimeout(() => {
+        const cmd = get(K.cmd, null);
+        if (cmd && cmd.id === id && !cmd.handled) window.open(`${TIMER_URL}?switch=${act}`, '_blank', 'noopener');
+      }, 3000);
+    };
+    const maybePrompt = () => {
+      if (promptShown) return;
+      const act = readMap(K.sites)[site];
+      if (!act || !META[act]) return;
+      const s = freshState();
+      if (s && s.act === act) return;
+      const snoozed = readMap(K.snooze)[site];
+      if (snoozed && Date.now() - snoozed < SNOOZE_MS) return;
+      promptShown = true;
+      setHTML(promptEl, `<h4>Switch to ${META[act][0]} ${META[act][1]} now?</h4><div class="row"><button class="go" data-go>Switch</button><button data-later>Not now</button></div>`);
+      promptEl.classList.add('show'); layoutPops();
+      setTimeout(() => promptEl.classList.remove('show'), PROMPT_SECONDS * 1000);   // disappears by itself (no snooze)
+    };
+    promptEl.addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return;
+      const act = readMap(K.sites)[site];
+      if (t.hasAttribute('data-go') && act) switchTo(act);
+      if (t.hasAttribute('data-later')) { const sn = readMap(K.snooze); sn[site] = Date.now(); set(K.snooze, sn); }
+      promptEl.classList.remove('show');
+    });
+    setTimeout(maybePrompt, 1800);   // once per page load, after the timer state has been read
+  }
+
+  if (isTimerSite) startTimerPage();
+  else startCapsule();
+  if (isNotesSite) startNotesBridge();
+})();

@@ -734,6 +734,7 @@
           html += btn('ghost', passed ? '' : 'adv:' + g[0], g[1], passed ? 'Already reached this stage (or beyond)' : g[2], passed);
         });
         html += btn('ghost', 'ex', '📥📤 They replied, I replied back', 'They answered and you answered back. Logs one exchange in this stage (counted in the stats) and restarts the follow-up reminder from today.');
+        html += btn('ghost', 'mute', x.muteVids ? '🔕 New videos: off' : '🔔 New videos: on', x.muteVids ? 'New-video alerts are off for this creator. Click to turn them back on.' : 'You get alerts for this creator\'s new videos. Click to turn them off.');
         if (active) html += btn('ghost', 'ni', 'Not interested', 'They said no (or never will). Stops reminders and moves to Not interested.', !!x.ni) + btn('ghost', 'stop', 'Stop', 'Stop the reminders for this creator without marking a reply. Reopen brings them back.');
         else if (x.ni || x.status === 'stopped') html += btn('ghost', 'react', 'Reopen', 'Put it back into Follow-ups');
         var mc = TSA.msgCounts(x);
@@ -849,6 +850,7 @@
         else if (/^adv:/.test(d.lkAct)) { var tg = d.lkAct.slice(4), g = 0; while (g++ < 4) { var cur = TSA.followList().filter(function (y) { return y.id === ent.id; })[0]; if (!cur || cur.stage === tg || cur.stage === 'D') break; TSA.pipeAdvance(ent.id); } msg = 'Moved to ' + TSA.STAGE_LABEL[tg] + ' ✓'; }
         else if (d.lkAct === 'ni') { TSA.pipeNotInterested(ent.id, true); msg = 'Marked not interested'; }
         else if (d.lkAct === 'ex') { TSA.pipeExchange(ent.id); msg = 'Exchange logged ✓ — next reminder restarted'; }
+        else if (d.lkAct === 'mute') { TSA.setMuteVids(ent.id, !ent.muteVids); msg = ent.muteVids ? 'New-video alerts off' : 'New-video alerts on'; }
         else if (d.lkAct === 'stop') { TSA.followStop(ent.id, 'stopped'); msg = 'Stopped'; }
         else if (d.lkAct === 'react') { TSA.pipeNotInterested(ent.id, false); msg = 'Reopened ✓'; }
         upd(); $('lkMsg').textContent = msg; return;

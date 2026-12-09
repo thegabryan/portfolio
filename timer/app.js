@@ -771,7 +771,7 @@
     if (/(^|\.)mail\.google\.com$/.test(h)) return 'mail';
     if (/(^|\.)ytjobs\.co$/.test(h)) return 'job';
     if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'video';
-    if (/(^|\.)(instagram\.com|x\.com|twitter\.com|linkedin\.com|tiktok\.com|facebook\.com|threads\.net|discord\.gg|discord\.com|patreon\.com|twitch\.tv|reddit\.com)$/.test(h)) return 'social';
+    if (/(^|\.)(instagram\.com|whatsapp\.com|wa\.me|x\.com|twitter\.com|linkedin\.com|tiktok\.com|facebook\.com|threads\.net|discord\.gg|discord\.com|patreon\.com|twitch\.tv|reddit\.com)$/.test(h)) return 'social';
     return 'site';
   }
   function leadById(id) {
@@ -980,9 +980,10 @@
   }
   /* a video is new when it came out after you last marked the creator as seen (at first: after you added them) */
   function feedBase(item) { return S.outreach.feedSeen[item.id] || item.started || item.added || 0; }
-  function newVideos(item) { var b = feedBase(item); return videosFor(item).filter(function (v) { return v.published > b && !S.outreach.vidSeen[v.id]; }); }
+  function newVideos(item) { if (item && item.muteVids) return []; var b = feedBase(item); return videosFor(item).filter(function (v) { return v.published > b && !S.outreach.vidSeen[v.id]; }); }
   /* the latest videos that are not new (already seen or older than the creator's entry), newest first */
   function olderVideos(item, n) { var nw = {}; newVideos(item).forEach(function (v) { nw[v.id] = 1; }); return videosFor(item).filter(function (v) { return !nw[v.id]; }).slice(0, n || 3); }
+  function setMuteVids(id, on) { var it = leadById(id); if (!it) return false; if (on) it.muteVids = 1; else delete it.muteVids; save(); return true; }   // no new-video alerts for this creator
   function feedSeenNow(id, now) { S.outreach.feedSeen[id] = now || Date.now(); save(); return true; }   // 'Mark all seen'
   function markVideoSeen(videoId) { if (!/^[\w-]{11}$/.test(String(videoId)) || S.outreach.vidSeen[videoId]) return false; S.outreach.vidSeen[videoId] = Date.now(); save(); return true; }
   function newVideoEntries() {
@@ -1829,7 +1830,7 @@
     storageOK: function () { return !memoryOnly; },
     switchTo: switchTo, newBlock: newBlock, setRange: setRange, rangeExport: rangeExport, download: download, setNote: setNote, setNoteAt: setNoteAt, noteTarget: noteTarget, allNotes: allNotes, heartbeat: heartbeat, tick: tick,
     STAGE_LABEL: STAGE_LABEL, followPhase: followPhase, isWaiting: isWaiting,
-    pipeExchange: pipeExchange, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
+    pipeExchange: pipeExchange, setMuteVids: setMuteVids, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     exportAll: exportAll, importText: importText,
