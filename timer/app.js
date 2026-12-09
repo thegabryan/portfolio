@@ -841,9 +841,9 @@
   function gmailUrl(q) { return 'https://mail.google.com/mail/u/' + gmailU() + '/#search/' + encodeURIComponent(String(q || '').replace(/\s+/g, ' ').trim().toLowerCase()).replace(/%20/g, '+'); }
   function gmailFor(it) {
     var q = it && String(it.gmailQ || '').trim() ? it.gmailQ : '';
-    if (!q) {   // default: the name, plus the creator's email when it is known ({a b} = a OR b in Gmail)
+    if (!q) {   // default: the creator's email when known, else the name
       var nm = gmailQuery(it && it.name) || gmailQuery(String((it && it.url) || '').replace(/^.*youtube\.com\/@?|[?#].*$/gi, '')), em = String((it && it.email) || '').trim();
-      q = em ? (nm ? '{' + em + ' ' + (/\s/.test(nm) ? '"' + nm + '"' : nm) + '}' : em) : nm;
+      q = em || nm;   // just the email when known, else the name
     }
     q = String(q || '').toLowerCase(); return { q: q, url: gmailUrl(q) }; }
   function setGmailQ(id, q) { var it = leadById(id); if (!it) return false; it.gmailQ = String(q || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 200); if (!it.gmailQ) delete it.gmailQ; save(); return true; }
