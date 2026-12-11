@@ -755,6 +755,24 @@
     var first = f && f.at && f.at.B ? 1 : 0;
     return { sent: 1 + fu + ex.length, got: first + ex.length };
   }
+  /* Undo for the Info popup buttons: the lead is saved just before an action; clicking the same (lit) button again puts it back.
+     Kept per lead for an hour, newest last. Restoring one also drops the actions made after it. */
+  var UNDO_MS = 3600000, UNDO_MAX = 8;
+  function undoPush(id, key) {
+    var f = pipeFind(id); if (!f) return false;
+    var c = JSON.parse(JSON.stringify(f)); delete c.undo;
+    var now = Date.now(), u = (f.undo || []).filter(function (e) { return now - e.t < UNDO_MS && e.k !== key; });
+    u.push({ k: key, t: now, s: JSON.stringify(c) }); f.undo = u.slice(-UNDO_MAX); return true;
+  }
+  function undoOn(f, key) { var now = Date.now(); return !!(f && f.undo && f.undo.some(function (e) { return e.k === key && now - e.t < UNDO_MS; })); }
+  function undoApply(id, key) {
+    var f = pipeFind(id); if (!f || !undoOn(f, key)) return false;
+    var u = f.undo, i = u.length - 1; while (i >= 0 && u[i].k !== key) i--;
+    var snap = JSON.parse(u[i].s), rest = u.slice(0, i);
+    Object.keys(f).forEach(function (k) { delete f[k]; }); Object.assign(f, snap);
+    if (rest.length) f.undo = rest;
+    save(); return true;
+  }
   function followStop(id, status) {
     var f = S.outreach.follow.filter(function (x) { return x.id === id && x.status === 'active'; })[0];
     if (!f) return false;
@@ -1839,7 +1857,7 @@
     storageOK: function () { return !memoryOnly; },
     switchTo: switchTo, newBlock: newBlock, setRange: setRange, rangeExport: rangeExport, download: download, setNote: setNote, setNoteAt: setNoteAt, noteTarget: noteTarget, allNotes: allNotes, heartbeat: heartbeat, tick: tick,
     STAGE_LABEL: STAGE_LABEL, followPhase: followPhase, isWaiting: isWaiting,
-    pipeExchange: pipeExchange, setMuteVids: setMuteVids, setFav: setFav, setLeadEmail: setLeadEmail, setEmailByKeys: setEmailByKeys, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
+    pipeExchange: pipeExchange, undoPush: undoPush, undoOn: undoOn, undoApply: undoApply, setMuteVids: setMuteVids, setFav: setFav, setLeadEmail: setLeadEmail, setEmailByKeys: setEmailByKeys, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     exportAll: exportAll, importText: importText,

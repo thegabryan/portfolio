@@ -664,3 +664,11 @@ dialog.linksdlg { width: min(720px, 96vw); height: min(640px, 90vh); max-height:
 .lstwork button { all: unset; cursor: pointer; padding: 5px 8px; border-radius: 8px; border: 1px solid #ccc; background: #f6f6f6; font-size: 12px; }
 .lstwork button:hover { background: #eaeaea; }
 .lstwork button.go { background: #2f6df6; color: #fff; border-color: #2f6df6; font-weight: 600; }
+
+.linksdlg .lkactions button.lkon { background: #e3f6e8; border-color: #3aa55d; color: #17692f; }
+
+.linksdlg .lkdetails { display: grid; grid-template-columns: 78px 1fr; gap: 3px 10px; align-items: center; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 13px; flex: none; }
+.linksdlg .lkdetails .dk { color: var(--muted, #777); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.linksdlg .lkdetails .dv { min-width: 0; overflow-wrap: anywhere; }
+.linksdlg .lkdetails button { padding: 2px 8px; font-size: 12px; margin-left: 6px; }
+.linksdlg .lkdetails button:disabled { opacity: .45; cursor: not-allowed; }

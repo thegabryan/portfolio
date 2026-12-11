@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.5
+// @version      2.6
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -342,6 +342,7 @@
         .plus:hover { background:rgba(0,0,0,.18); }
         .chatb { all:unset; cursor:pointer; min-width:20px; height:20px; padding:0 5px; border-radius:999px; text-align:center; line-height:20px; font-size:12px; font-weight:600; color:#444; background:rgba(0,0,0,.08); max-width:120px; overflow:hidden; text-overflow:ellipsis; }
         .chatb:hover { background:rgba(0,0,0,.18); } .chatb.linked { background:#cfe9d6; color:#1d6b35; }
+        .chatb .nm { display:none; } :host(:hover) .chatb .nm { display:inline; } :host(:hover) .chatb { max-width:220px; }
         .face.ring .chatb { display:none; }
         #chats { width:430px; max-width:calc(100vw - 24px); }
         .tabs { display:flex; gap:5px; margin:0 0 8px; flex-wrap:wrap; }
@@ -491,7 +492,8 @@
       plus.title = sites[site] ? `This site is linked to ${META[sites[site]][1]} — click to change` : 'Link this site to a timer';
       const lkd = linkedTo();
       chatb.classList.toggle('linked', !!lkd.length);
-      chatb.textContent = '📁';   // always just the icon, so the pill keeps its size (green = this page is in a file; the name is in the tooltip)
+      chatb.textContent = '📁';   // just the icon while the pill is quiet; while hovered it also shows the channel name(s) this page is linked to
+      if (lkd.length) { const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = ' ' + lkd.map(c => c.name).join(', '); chatb.appendChild(nm); }
       chatb.title = lkd.length ? 'In the file of ' + lkd.map(c => c.name).join(', ') : 'Add this page to a channel\'s file';
       face.classList.toggle('off', !s);
       const rg = get(K.ring, null), ringing = !!(rg && rg.on && Date.now() - Number(rg.at) < 6000);

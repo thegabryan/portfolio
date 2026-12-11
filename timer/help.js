@@ -65,7 +65,6 @@
     '<li><b>🔊 Volume</b> – for the alarm and all beeps (saved with your data).</li>' +
     '<li><b>Beep every</b> – the reminder beep interval (5–30 min) for Paused, Workflow, Workout and Eating; the <b>🔔</b> checkboxes switch each one on or off.</li>' +
     '<li><b>Short pause</b> – if Paused ran less than this many seconds (default 20) when you start another timer, that Paused time moves into the new timer. 0 = off.</li>' +
-    '<li><b>Idle nudge</b> – after this many minutes of Paused with the page open (default 30), a bar and a short beep ask what you are doing. 0 = off.</li>' +
     '<li>Browsers only allow sound after one click on the page, so click anywhere once after opening it.</li>' +
     '</ul>' +
     '<h3>Bottom row</h3>' +
