@@ -465,14 +465,17 @@
   };
   var msgBadge = function (x) { if (!x.stage) return ''; var m = TSA.msgCounts(x); return ' · <span class="msgb" title="Messages you sent (first outreach + follow-ups + replies) · messages they sent">📤 ' + m.sent + ' · 📥 ' + m.got + '</span>'; };
   /* every item of a lead has its own fixed column, so it is always in the same place for every creator */
+  var rowOpen = {};   // creators whose details dropdown is open
   function row(x, kind, cells, btns, tip) {
     var c = function (cls, v, title) { return '<span class="mc ' + cls + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + (v || '<span class="muted">—</span>') + '</span>'; };
-    var m = kind === 'follow' && x.stage ? TSA.msgCounts(x) : null;
-    var muted = '<div class="lmeta">' + c('mstage', cells[0]) + c('mfu', cells[1], 'Follow-ups done') + c('mnext', cells[2], 'Next follow-up') + c('mdate', cells[3], 'Date of the first outreach') + c('msrc', cells[4] && esc(cells[4]), 'Where you found them') +
-      c('mmsg', m ? '<span class="msgb">📤 ' + m.sent + ' · 📥 ' + m.got + '</span>' : '', 'Messages you sent · messages they sent') + '</div>' +
-      '<div class="lmeta2">' + c('mmail', x.email ? '✉️ ' + esc(x.email) : '', 'Email') + c('mmute', x.muteVids ? '<span class="mutedb" title="New-video alerts are off for this creator">🔕 videos silenced</span>' : '') + '</div>' + (tip || '');
+    var m = kind === 'follow' && x.stage ? TSA.msgCounts(x) : null, open = !!rowOpen[x.id];
+    var muted = '<div class="lmeta">' + c('mstage', cells[0]) + c('mfu', cells[1], 'Follow-ups done') + c('mnext', cells[2], 'Next follow-up') +
+      c('mmsg', m ? '<span class="msgb">📤 ' + m.sent + ' · 📥 ' + m.got + '</span>' : '', 'Messages you sent · messages they sent') +
+      '<button type="button" class="ghost rmore" data-rmore="' + x.id + '" aria-expanded="' + open + '" title="Outreach details, email and notes">' + (open ? '▾' : '▸') + ' Details</button></div>' +
+      (open ? '<div class="ldet"><div><b>Outreach</b> ' + (cells[3] ? esc(cells[3]) : '—') + '</div><div><b>Source</b> ' + (cells[4] ? esc(cells[4]) : '—') + '</div><div><b>Email</b> ' + (x.email ? esc(x.email) : '—') + '</div>' +
+        (x.muteVids ? '<div><span class="mutedb" title="New-video alerts are off for this creator">🔕 videos silenced</span></div>' : '') + (tip || '') + noteHtml(x) + '</div>' : '');
     var star = '<button type="button" class="ghost favb' + (x.fav ? ' on' : '') + '" data-fav="' + x.id + '" title="' + (x.fav ? 'Favorite: click to remove' : 'Mark as favorite (style and notifications only; the order does not change)') + '" aria-pressed="' + !!x.fav + '">' + (x.fav ? '⭐' : '☆') + '</button>';
-    return '<div class="lrow lrow2' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + '"><div class="lmain">' + leadHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div><div class="lrest">' + muted + noteHtml(x) + '</div></div>';
+    return '<div class="lrow lrow2' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + '"><div class="lmain">' + leadHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div><div class="lrest">' + muted + '</div></div>';
   }
   var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
   var lstQ = '';
@@ -572,6 +575,7 @@
       if (d.vids) { openLinks(d.vids, true); return; }
       if (d.vidsSeen) { TSA.feedSeenNow(d.vidsSeen); S = TSA.get(); lastLstHtml = ''; renderFollow(); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); return; }
       if (d.links) { openLinks(d.links); return; }
+      if (d.rmore) { rowOpen[d.rmore] = !rowOpen[d.rmore]; lastLstHtml = ''; paintLists(); return; }
       if (d.fav) { var fx = TSA.followList().concat(TSA.todoList()).filter(function (y) { return y.id === d.fav; })[0]; TSA.setFav(d.fav, !(fx && fx.fav)); S = TSA.get(); lastLstHtml = ''; renderFollow(); return; }
       if (d.edit) { openEdit(d.edit); return; }
       if (d.fuDone) TSA.followDone(d.fuDone); else if (d.fuAdv) TSA.pipeAdvance(d.fuAdv); else if (d.fuNi) TSA.pipeNotInterested(d.fuNi, true); else if (d.fuStop) TSA.followStop(d.fuStop, 'stopped'); else if (d.fuReact) TSA.pipeNotInterested(d.fuReact, false);
