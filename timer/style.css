@@ -682,3 +682,6 @@ dialog.linksdlg { width: min(720px, 96vw); height: min(640px, 90vh); max-height:
 .lstdlg .lrow2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 10px; }
 .lstdlg .lrow2 .lrest { grid-column: 1 / -1; min-width: 0; }
 .lstdlg .lrow2 .lmain { min-width: 0; }
+
+/* Outreach popup: same size every time, whatever the tab holds */
+dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
