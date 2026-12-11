@@ -464,11 +464,15 @@
     return t + ' · ' + vDate(ms);
   };
   var msgBadge = function (x) { if (!x.stage) return ''; var m = TSA.msgCounts(x); return ' · <span class="msgb" title="Messages you sent (first outreach + follow-ups + replies) · messages they sent">📤 ' + m.sent + ' · 📥 ' + m.got + '</span>'; };
-  function row(x, kind, muted, btns) {
-    if (kind === 'follow') muted += msgBadge(x);
-    if (x.muteVids) muted += ' · <span class="mutedb" title="New-video alerts are off for this creator">🔕 videos silenced</span>';
+  /* every item of a lead has its own fixed column, so it is always in the same place for every creator */
+  function row(x, kind, cells, btns, tip) {
+    var c = function (cls, v, title) { return '<span class="mc ' + cls + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + (v || '<span class="muted">—</span>') + '</span>'; };
+    var m = kind === 'follow' && x.stage ? TSA.msgCounts(x) : null;
+    var muted = '<div class="lmeta">' + c('mstage', cells[0]) + c('mfu', cells[1], 'Follow-ups done') + c('mnext', cells[2], 'Next follow-up') + c('mdate', cells[3], 'Date of the first outreach') + c('msrc', cells[4] && esc(cells[4]), 'Where you found them') +
+      c('mmsg', m ? '<span class="msgb">📤 ' + m.sent + ' · 📥 ' + m.got + '</span>' : '', 'Messages you sent · messages they sent') + '</div>' +
+      '<div class="lmeta2">' + c('mmail', x.email ? '✉️ ' + esc(x.email) : '', 'Email') + c('mmute', x.muteVids ? '<span class="mutedb" title="New-video alerts are off for this creator">🔕 videos silenced</span>' : '') + '</div>' + (tip || '');
     var star = '<button type="button" class="ghost favb' + (x.fav ? ' on' : '') + '" data-fav="' + x.id + '" title="' + (x.fav ? 'Favorite: click to remove' : 'Mark as favorite (style and notifications only; the order does not change)') + '" aria-pressed="' + !!x.fav + '">' + (x.fav ? '⭐' : '☆') + '</button>';
-    return '<div class="lrow' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + '"><div class="lmain">' + leadHtml(x) + '<div class="muted">' + muted + '</div>' + noteHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div></div>';
+    return '<div class="lrow lrow2' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + '"><div class="lmain">' + leadHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div><div class="lrest">' + muted + noteHtml(x) + '</div></div>';
   }
   var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
   var lstQ = '';
@@ -492,14 +496,14 @@
       var isDue = f.due <= now && !TSA.isWaiting(f, now);
       btns = ''; var _unused = '<button type="button" class="primary" data-fu-done="' + f.id + '">Followed up</button><button type="button" class="ghost" data-fu-adv="' + f.id + '" title="Move to the next stage (starts its own follow-ups)">' + advLbl[f.stage] + '</button><button type="button" class="ghost" data-fu-ni="' + f.id + '" title="Mark as not interested">Not interested</button><button type="button" class="ghost" data-fu-stop="' + f.id + '">Stop</button>';
       var ph = TSA.followPhase(f);
-      return row(f, 'follow', stageOf(f) + ' · ' + (ph.kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[f.stage] + ' follow-ups' : '<span class="fuphase ' + ph.kind + '">' + ph.tag + '</span>') + ' · ' + (isDue ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(f.due)) + ' · outreach ' + dayLbl(f.started) + srcMail(f) + (ph.kind === 'normal' ? '' : '<span class="fuhow ' + ph.kind + '">' + ph.tip + '</span>'), btns);
+      return row(f, 'follow', [stageOf(f), ph.kind === 'normal' ? L.length + ' / ' + TSA.STAGE_MAX[f.stage] + ' follow-ups' : '<span class="fuphase ' + ph.kind + '">' + ph.tag + '</span>', isDue ? '<b class="duenow">due now</b>' : 'next ' + dayLbl(f.due), 'outreach ' + dayLbl(f.started), f.source], btns, ph.kind === 'normal' ? '' : '<span class="fuhow ' + ph.kind + '">' + ph.tip + '</span>');
     }
     var lab = f.ni ? 'not interested' : f.stage === 'D' ? 'closed ✓' : f.status === 'stopped' ? 'stopped' : 'all follow-ups done';
     btns = '';
-    return row(f, 'follow', stageOf(f) + ' · ' + lab + ' · ' + total + ' follow-up' + (total === 1 ? '' : 's') + ' · outreach ' + dayLbl(f.started) + srcMail(f), btns);
+    return row(f, 'follow', [stageOf(f), total + ' follow-up' + (total === 1 ? '' : 's'), lab, 'outreach ' + dayLbl(f.started), f.source], btns);
   }
   function todoRow(t) {
-    return row(t, 'todo', 'added ' + dayLbl(t.added) + srcMail(t), '');
+    return row(t, 'todo', [stageOf(t, 'todo'), '', '', 'added ' + dayLbl(t.added), t.source], '');
   }
   var lastTabsHtml = '';
   function paintLists() {

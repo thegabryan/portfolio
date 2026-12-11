@@ -672,3 +672,13 @@ dialog.linksdlg { width: min(720px, 96vw); height: min(640px, 90vh); max-height:
 .linksdlg .lkdetails .dv { min-width: 0; overflow-wrap: anywhere; }
 .linksdlg .lkdetails button { padding: 2px 8px; font-size: 12px; margin-left: 6px; }
 .linksdlg .lkdetails button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* outreach list: each item has its own fixed column */
+.lstdlg .lmeta { display: grid; grid-template-columns: 108px 98px 108px 126px 70px 70px; gap: 0 8px; margin-left: 38px; font-size: 12px; color: var(--muted, #777); }
+.lstdlg .lmeta2 { display: grid; grid-template-columns: 1fr 120px; gap: 0 8px; margin-left: 38px; font-size: 12px; color: var(--muted, #777); min-height: 16px; }
+.lstdlg .mc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lstdlg .lmain > .fuhow { margin-left: 38px; }
+
+.lstdlg .lrow2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 10px; }
+.lstdlg .lrow2 .lrest { grid-column: 1 / -1; min-width: 0; }
+.lstdlg .lrow2 .lmain { min-width: 0; }
