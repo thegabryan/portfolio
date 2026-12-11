@@ -685,3 +685,11 @@ dialog.linksdlg { width: min(720px, 96vw); height: min(640px, 90vh); max-height:
 
 /* Outreach popup: same size every time, whatever the tab holds */
 dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
+
+/* compact creator rows: the four always-visible items wrap instead of being cut off; the rest is in the Details dropdown */
+.lstdlg .lmeta { grid-template-columns: 124px 112px 118px 84px auto; align-items: start; }
+.lstdlg .mc { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.lstdlg .lmeta .rmore { padding: 1px 8px; font-size: 12px; justify-self: start; }
+.lstdlg .ldet { margin: 4px 0 0 38px; padding: 6px 10px; border-left: 3px solid var(--line); font-size: 12px; display: flex; flex-wrap: wrap; gap: 3px 16px; }
+.lstdlg .ldet .lnote, .lstdlg .ldet .fuhow { flex-basis: 100%; margin-left: 0; }
+.lstdlg .ldet b { color: var(--muted, #777); font-weight: 600; margin-right: 3px; }
