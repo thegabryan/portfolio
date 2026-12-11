@@ -1008,8 +1008,14 @@
   /* the latest videos that are not new (already seen or older than the creator's entry), newest first */
   function olderVideos(item, n) { var nw = {}; newVideos(item).forEach(function (v) { nw[v.id] = 1; }); return videosFor(item).filter(function (v) { return !nw[v.id]; }).slice(0, n || 3); }
   function setFav(id, on) { var it = leadById(id); if (!it) return false; if (on) it.fav = 1; else delete it.fav; save(); return true; }   // favorite: only changes the style and notifications
-  function setLeadEmail(id, email) { var it = leadById(id); if (!it) return false; it.email = String(email || '').trim().slice(0, 120); save(); return true; }
-  function setEmailByKeys(keys, email) { var it = entryByKeys(keys); if (!it || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())) return false; it.email = String(email).trim().slice(0, 120); save(); return true; }
+  function setLeadEmail(id, email) { var it = leadById(id); if (!it) return false; mailToGmail(it, email); save(); return true; }
+  /* the email also goes into the Gmail search box, so Gmail offers to write to it when nothing was sent yet */
+  function mailToGmail(it, email) {
+    var old = String(it.email || '').trim().toLowerCase(), e = String(email || '').trim().slice(0, 120);
+    it.email = e;
+    if (e) it.gmailQ = e.toLowerCase(); else if (it.gmailQ === old) delete it.gmailQ;
+  }
+  function setEmailByKeys(keys, email) { var it = entryByKeys(keys); if (!it || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())) return false; mailToGmail(it, email); save(); return true; }
   function setMuteVids(id, on) { var it = leadById(id); if (!it) return false; if (on) it.muteVids = 1; else delete it.muteVids; save(); return true; }   // no new-video alerts for this creator
   function feedSeenNow(id, now) { S.outreach.feedSeen[id] = now || Date.now(); save(); return true; }   // 'Mark all seen'
   function markVideoSeen(videoId) { if (!/^[\w-]{11}$/.test(String(videoId)) || S.outreach.vidSeen[videoId]) return false; S.outreach.vidSeen[videoId] = Date.now(); save(); return true; }
