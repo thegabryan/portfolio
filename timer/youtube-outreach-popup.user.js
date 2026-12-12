@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.6
+// @version      2.7
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -565,8 +565,19 @@
       const keys = mailKeys(); if (!keys) return;
       for (const b of document.querySelectorAll('button.yop-link')) paintLinkBtn(b);
       const sel = LINK_SCOPE.split(',').map(x => x.trim() + ' a[href]').join(',');
+      // the "Links" section of the description: every entry (website, shop, socials...) with its label ("my website"), one button at the end of the entry
+      for (const item of document.querySelectorAll('yt-channel-external-link-view-model')) {
+        if (item.querySelector('button.yop-link')) continue;
+        const txt = (item.textContent || '').replace(/\s+/g, ' ').trim(), an = item.querySelector('a[href]');
+        let url = an ? cleanLink(an.href) : null, shown = '';
+        if (!url) { const m = /\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?)/i.exec(txt.replace(EMAIL_RE, ' ')); if (m) { shown = m[1]; url = cleanLink(m[1]); } }
+        if (!url) continue;
+        if (!shown && an) shown = (an.textContent || '').replace(/\s+/g, ' ').trim();
+        const label = (shown ? txt.replace(shown, '') : txt).replace(/[:\-–—|]\s*$/, '').trim();
+        item.appendChild(mkLinkBtn(url, (label || new URL(url).hostname.replace(/^www\./, '')).slice(0, 80), keys));
+      }
       for (const a of document.querySelectorAll(sel)) {
-        if (a.closest('button.yop-link, button.yop-mail')) continue;
+        if (a.closest('button.yop-link, button.yop-mail, yt-channel-external-link-view-model')) continue;
         const nx = a.nextSibling; if (nx && nx.nodeType === 1 && nx.classList && nx.classList.contains('yop-link')) continue;
         const url = cleanLink(a.href); if (!url || !a.parentNode) continue;
         const tx = (a.textContent || '').replace(/\s+/g, ' ').trim();
