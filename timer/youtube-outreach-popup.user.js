@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.3
+// @version      2.5
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -49,7 +49,7 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1' };
+  const K = { pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
@@ -91,6 +91,10 @@
       (o.follow || []).forEach(f => put(`${f.url} ${f.name}`, { s: f.status || 'active', due: f.due || 0, n: f.count || 0, t: f.started || 0 }));
       Object.values(o.names || {}).forEach(v => put(v, { s: 'logged', t: 0 }));
       if (JSON.stringify(st) !== JSON.stringify(get(K.status, {}))) set(K.status, st);
+      // the links saved for each creator (the ticked boxes next to links on YouTube)
+      const ls = {}, nu = u => String(u || '').split('#')[0].replace(/\/+$/, '');
+      [...(o.todo || []), ...(o.follow || [])].forEach(x => { for (const k of channelKeys(`${x.url} ${x.name}`)) ls[k] = [...new Set([...(ls[k] || []), ...(x.chats || []).map(c => nu(c.url))])]; });
+      if (JSON.stringify(ls) !== JSON.stringify(get(K.lset, {}))) set(K.lset, ls);
     };
 
     const lastPost = {};
@@ -118,7 +122,7 @@
       for (const q of readList(K.linkq)) {
         if (!q || !q.qid || Date.now() - (linkPosted[q.qid] || 0) < 3000) continue;
         linkPosted[q.qid] = Date.now();
-        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'links-add', qid: q.qid, keys: q.keys, links: q.links }, location.origin);
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: q.del ? 'links-del' : 'links-add', qid: q.qid, keys: q.keys, links: q.links }, location.origin);
       }
     };
     window.addEventListener('message', event => {
@@ -282,7 +286,7 @@
         if (!b) return;
         if (b.dataset.a !== 'save') { const d = new Date(); d.setDate(d.getDate() - (+b.dataset.a)); inp.value = stamp(d); return; }
         let at = new Date(inp.value).getTime(); if (!(at > 0) || at > Date.now()) at = Date.now();
-        queueItem('done', ch, at, note);
+        queueItem('done', ch, at, note); setTimeout(() => openAboutForEmail(ch), 600);
         setHTML(box, '<div class="ok">Counted +1 and follow-ups will start ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span></div>');
         setTimeout(afterClose, 3500);
       });
@@ -325,7 +329,7 @@
         const kind = b.dataset.k;
         if (kind === 'later') { snooze(); afterClose(); return; }
         if (kind === 'done') { askWhen(root, cur(), noteBox.value); return; }
-        queueItem(kind, cur(), 0, noteBox.value);
+        queueItem(kind, cur(), 0, noteBox.value); setTimeout(() => openAboutForEmail(ch), 600);
         setHTML(root.querySelector('.box'), `<div class="ok">${kind === 'done' ? 'Counted +1 and follow-ups will start' : 'Added to “To reach out”'} ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span></div>`);
         setTimeout(afterClose, 3500);
       });
@@ -383,14 +387,41 @@
       if (!t && Date.now() - lastSel.at < 60000) t = lastSel.t;
       return t;
     };
+    // an outside link (YouTube wraps them in a redirect) -> clean address, or null for YouTube/Google's own pages
+    const cleanLink = raw => {
+      try {
+        let u = new URL(/^(https?:)?\/\//i.test(raw) ? raw : 'https://' + raw);
+        if (/(^|\.)youtube\.com$/i.test(u.hostname) && u.pathname === '/redirect') u = new URL(u.searchParams.get('q') || '');
+        if (!/^https?:$/.test(u.protocol) || OWN_HOST.test(u.hostname)) return null;
+        return u.href.replace(/\/$/, '');
+      } catch { return null; }
+    };
     function clipSelection(keys, name) {
-      const sel = selectedText().replace(/\s+/g, ' ').slice(0, 600);
+      const sel = selectedText().replace(/✓ Sent to Info|[☐☑] Info|✉️ \+ Info/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600);
       if (!sel) { toast('Select some text first'); return; }
-      const id = WATCH_ID(), url = id ? `https://www.youtube.com/watch?v=${id}` : location.href.split('#')[0].slice(0, 250);
-      const title = document.title.replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube\s*$/i, '').slice(0, 80);
-      const text = `📎 "${sel}" — ${title} ${url}`.slice(0, 1000);
-      const q = readList(K.noteq); q.push({ qid: `n-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, text, ts: Date.now() }); set(K.noteq, q);
-      toast(`Clip saved to ${name || 'the creator'}'s note`);
+      // emails and links inside the selection go where they belong in the Info popup; any other text stays a note
+      const mails = [...new Set(sel.match(EMAIL_RE) || [])], links = new Map();
+      try {
+        const s = window.getSelection();
+        for (let i = 0; i < s.rangeCount; i++) {
+          const r = s.getRangeAt(i), c = r.commonAncestorContainer, el = c.nodeType === 1 ? c : c.parentNode;
+          const own = el && el.closest ? el.closest('a[href]') : null, list = own ? [own] : [...(el && el.querySelectorAll ? el.querySelectorAll('a[href]') : [])].filter(a => r.intersectsNode(a));
+          for (const a of list) { const u = cleanLink(a.href); if (u && !links.has(u)) links.set(u, { url: u, title: ((a.textContent || '').replace(/\s+/g, ' ').trim() && !/^(https?:|www\.)/i.test((a.textContent || '').trim()) ? (a.textContent || '').replace(/\s+/g, ' ').trim() : new URL(u).hostname.replace(/^www\./, '')).slice(0, 80) }); }
+        }
+      } catch { /* the typed-out addresses below still work */ }
+      for (const m of sel.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi)) { const u = cleanLink(m[0].replace(/[.,;:!?…]+$/, '')); if (u && !links.has(u)) links.set(u, { url: u, title: new URL(u).hostname.replace(/^www\./, '') }); }
+      const done = [];
+      if (mails.length) { const q = readList(K.mailq); q.push({ qid: `m-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, email: mails[0], ts: Date.now() }); set(K.mailq, q); done.push('email → Info'); }
+      if (links.size) { const q = readList(K.linkq); q.push({ qid: `l-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, links: [...links.values()] }); set(K.linkq, q); done.push(links.size + ' link' + (links.size > 1 ? 's' : '') + ' → Info'); }
+      const rest = sel.replace(EMAIL_RE, ' ').replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ').replace(/[^\p{L}\p{N}]/gu, '');
+      if (!done.length || rest.length >= 4 || mails.length > 1) {
+        const id = WATCH_ID(), url = id ? `https://www.youtube.com/watch?v=${id}` : location.href.split('#')[0].slice(0, 250);
+        const title = document.title.replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube\s*$/i, '').slice(0, 80);
+        const text = `📎 "${sel}" — ${title} ${url}`.slice(0, 1000);
+        const q = readList(K.noteq); q.push({ qid: `n-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, text, ts: Date.now() }); set(K.noteq, q);
+        done.push('note');
+      }
+      toast(`Saved to ${name || 'the creator'}: ${done.join(' · ')}`);
     }
     // a small 📎 on video pages of creators in your lists (same place as the pill on channel pages)
     let wHost = null, wFor = '';
@@ -406,7 +437,7 @@
           * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
           .pill { display:flex; align-items:center; gap:4px; padding:4px 6px 4px 10px; border-radius:18px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:12px; white-space:nowrap; }
           button { all:unset; cursor:pointer; padding:4px 8px; border-radius:12px; font-size:12px; background:#f0f0f0; } button:hover { background:#e0e0e0; }
-        </style><div class="pill"><span class="nm"></span><button data-p="clip" title="Save the selected text in this creator's note">📎 Clip</button></div>`);
+        </style><div class="pill"><span class="nm"></span><button data-p="clip" title="Save the selection: emails and links go to Info, other text to the note">📎 Clip</button></div>`);
       const nm = ((document.querySelector('ytd-watch-metadata #owner #text a, #owner ytd-channel-name a') || {}).textContent || '').trim();
       root.querySelector('.nm').textContent = nm ? nm.slice(0, 24) : '';
       root.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
@@ -452,6 +483,60 @@
       }
     }
 
+    // a "🔗 + Info" button next to every outside link in descriptions, bios and the About page (also addresses typed out as text)
+    const LINK_SCOPE = 'ytd-channel-about-metadata-renderer, ytd-about-channel-renderer, yt-about-channel-view-model, ytd-engagement-panel-section-list-renderer, #links-section, #link-list-container, yt-channel-external-link-view-model, #page-header, yt-attributed-string, #description, #description-container, #description-inner, yt-description-preview-view-model, ytd-text-inline-expander, ytd-channel-header-renderer, ytd-c4-tabbed-header-renderer';
+    const normU = u => String(u || '').split('#')[0].replace(/\/+$/, '');
+    const lover = {};   // what you just clicked, shown at once while the timer site catches up
+    function linkOn(keys, url) {
+      const n = normU(url), o = lover[n];
+      if (o && Date.now() - o.t < 30000) return o.v;
+      let on = keys.some(k => (readMap(K.lset)[k] || []).includes(n));
+      for (const q of readList(K.linkq)) if (q && (q.keys || []).some(k => keys.includes(k))) for (const l of q.links || []) if (normU(l.url) === n) on = !q.del;
+      return on;
+    }
+    function paintLinkBtn(b) {
+      const on = linkOn(JSON.parse(b.dataset.keys), b.dataset.url);
+      b.textContent = on ? '☑ Info' : '☐ Info';
+      b.style.background = on ? '#1d6b35' : '#2f6df6';
+      b.title = on ? 'Saved in this creator\'s links on your timer site. Click to remove it.' : `Click to add ${b.dataset.url} to this creator's links on your timer site`;
+    }
+    function mkLinkBtn(url, title, keys) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'yop-link'; b.dataset.url = url; b.dataset.keys = JSON.stringify(keys);
+      b.setAttribute('style', 'all:unset;cursor:pointer;margin:0 4px;padding:1px 7px;border-radius:10px;color:#fff;font:600 11px Roboto,Arial,sans-serif;vertical-align:middle;');
+      b.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        const want = !linkOn(keys, url);
+        lover[normU(url)] = { v: want, t: Date.now() };
+        const q = readList(K.linkq); q.push({ qid: `l-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, links: [{ url, title }], del: !want }); set(K.linkq, q);
+        paintLinkBtn(b);
+      });
+      paintLinkBtn(b);
+      return b;
+    }
+    function scanLinks() {
+      const keys = mailKeys(); if (!keys) return;
+      for (const b of document.querySelectorAll('button.yop-link')) paintLinkBtn(b);
+      const sel = LINK_SCOPE.split(',').map(x => x.trim() + ' a[href]').join(',');
+      for (const a of document.querySelectorAll(sel)) {
+        if (a.closest('button.yop-link, button.yop-mail')) continue;
+        const nx = a.nextSibling; if (nx && nx.nodeType === 1 && nx.classList && nx.classList.contains('yop-link')) continue;
+        const url = cleanLink(a.href); if (!url || !a.parentNode) continue;
+        const tx = (a.textContent || '').replace(/\s+/g, ' ').trim();
+        a.parentNode.insertBefore(mkLinkBtn(url, (tx && !/^(https?:|www\.)/i.test(tx) ? tx : new URL(url).hostname.replace(/^www\./, '')).slice(0, 80), keys), a.nextSibling);
+      }
+      for (const root of document.querySelectorAll(LINK_SCOPE)) {
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => /\b(?:https?:\/\/|www\.)\S/i.test(n.nodeValue) && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT|A)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('a, button.yop-link, button.yop-mail') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+        const nodes = []; while (w.nextNode() && nodes.length < 30) nodes.push(w.currentNode);
+        for (const n of nodes) {
+          const nx = n.nextSibling; if (nx && nx.nodeType === 1 && nx.classList && nx.classList.contains('yop-link')) continue;
+          const m = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/i.exec(n.nodeValue); if (!m) continue;
+          const url = cleanLink(m[0].replace(/[.,;:!?…]+$/, '')); if (!url) continue;
+          n.parentNode.insertBefore(mkLinkBtn(url, new URL(url).hostname.replace(/^www\./, ''), keys), n.nextSibling);
+        }
+      }
+    }
+
     // ---- the always-visible pill: where this creator stands + 🔗 links, 📝 note, 📁 their file on the timer site
     const isKnown = ch => { const known = new Set(readList(K.known)), chosen = readMap(K.chosen); return ch.keys.some(k => known.has(k) || chosen[k]); };
     function statusText(ch) {
@@ -474,11 +559,11 @@
       setHTML(root, `<style>
           * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
           .pill { display:flex; align-items:center; gap:4px; padding:4px 6px 4px 10px; border-radius:18px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:12px; white-space:nowrap; }
-          .st { margin-right:4px; }
+          .st { margin-right:4px; } .chip { margin-right:6px; font-size:11px; font-weight:600; } .chip.bad { color:#b3261e; } .chip.ok { color:#1d6b35; } .chip.mu { color:#777; font-weight:400; }
           button { all:unset; cursor:pointer; padding:4px 8px; border-radius:12px; font-size:12px; background:#f0f0f0; }
           button:hover { background:#e0e0e0; } button.hot { background:#2f6df6; color:#fff; font-weight:600; }
         </style>` + (known
-          ? '<div class="pill"><span class="st"></span><button data-p="links" class="lk"></button><button data-p="note">📝 Note</button><button data-p="clip" title="Save the selected text in their note">📎 Clip</button><button data-p="file" title="Open their 📁 Links on your timer site">📁 Links</button></div>'
+          ? '<div class="pill"><span class="st"></span><span class="sig"></span><button data-p="note">📝 Note</button><button data-p="clip" title="Save the selected text in their note">📎 Clip</button><button data-p="file" title="Open their 📁 Links on your timer site">📁 Links</button></div>'
           : '<div class="pill"><button data-p="ask" class="hot">📌 Add to outreach</button></div>'));
       pillState = { host, ch, root, known };
       root.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // keeps the page's text selected
@@ -488,7 +573,6 @@
         if (p === 'clip') { clipSelection(ch.keys, ch.name); return; }
         if (p === 'ask') showPopup(ch);
         else if (p === 'note') showNote(ch);
-        else if (p === 'links') { const f = freshAbout(ch); showAboutFull(ch, f.fresh); }
         else if (p === 'file') window.open(`${TIMER_ORIGINS[0]}${TIMER_PATH}/?links=${encodeURIComponent(ch.keys[0])}`, '_blank', 'noopener');
       });
       document.documentElement.appendChild(host);
@@ -499,11 +583,9 @@
       const { ch, root } = pillState;
       if (isKnown(ch) !== pillState.known) { showPill(ch); return; }
       if (!pillState.known) return;
-      const st = root.querySelector('.st'), lk = root.querySelector('.lk'), t = statusText(ch);
+      const st = root.querySelector('.st'), t = statusText(ch);
       if (st.textContent !== t) st.textContent = t;
-      const f = freshAbout(ch), lt = '🔗 Suggestions' + (f.fresh.length ? ' (' + f.fresh.length + ' new)' : '');
-      if (lk.textContent !== lt) lk.textContent = lt;
-      lk.className = 'lk' + (f.fresh.length ? ' hot' : '');
+      updateSigChips(root, ch);
     }
     function tickPill() {
       const ch = readChannel(); if (!ch || !ch.name || shownFor !== ch.urlKey) return;
@@ -544,61 +626,70 @@
       const m = /(?:and\s+)?(\d+)\s+more\s+links?/i.exec(t);
       return m ? +m[1] : 0;
     }
-    function freshAbout(ch) {
-      const all = readAboutLinks(), seen = (readMap(K.aboutSeen)[ch.urlKey] || '').split('|');
-      return { all, fresh: all.filter(l => !seen.includes(l.url)), hidden: hiddenLinkCount() };
+    // ---- what the creator's page says about reaching them: an email (in the text or behind the captcha) and social accounts that take messages ----
+    const SOCIALS = [[/(^|\.)instagram\.com$/i, 'Instagram'], [/(^|\.)(x|twitter)\.com$/i, 'X'], [/(^|\.)tiktok\.com$/i, 'TikTok'], [/(^|\.)(facebook|fb)\.com$/i, 'Facebook'], [/(^|\.)linkedin\.com$/i, 'LinkedIn'],
+      [/(^|\.)threads\.net$/i, 'Threads'], [/(^|\.)snapchat\.com$/i, 'Snapchat'], [/^(t|telegram)\.me$/i, 'Telegram'], [/(^|\.)discord\.(gg|com)$/i, 'Discord'], [/^wa\.me$|(^|\.)whatsapp\.com$/i, 'WhatsApp'], [/(^|\.)bsky\.app$/i, 'Bluesky']];
+    const socialOf = url => { try { const h = new URL(url).hostname.replace(/^www\./, ''); const f = SOCIALS.find(x => x[0].test(h)); return f ? f[1] : ''; } catch { return ''; } };
+    const ABOUT_ROOTS = 'ytd-channel-about-metadata-renderer, ytd-about-channel-renderer, yt-about-channel-view-model, ytd-engagement-panel-section-list-renderer, #page-header, yt-description-preview-view-model';
+    const aboutLoaded = () => !!document.querySelector('ytd-channel-about-metadata-renderer, yt-about-channel-view-model, ytd-about-channel-renderer');
+    const emailBox = () => [...document.querySelectorAll(ABOUT_ROOTS.split(',').map(x => x.trim()).flatMap(x => [x + ' button', x + ' a', x + ' yt-button-shape', x + ' ytd-button-renderer', x + ' #email-reveal-container']).join(','))].find(b => /view email address/i.test(b.textContent || ''));
+    function readSignals(ch) {
+      const loaded = aboutLoaded(), saved = readMap(K.sig)[ch.urlKey] || null;
+      const text = [...document.querySelectorAll(ABOUT_ROOTS)].map(e => e.textContent || '').join(' ');
+      const hasMail = (text.match(EMAIL_RE) || []).length > 0, box = !!emailBox();
+      const socials = [...new Set(readAboutLinks().map(l => socialOf(l.url)).filter(Boolean))];
+      const mail = hasMail ? 'found' : box ? 'box' : loaded ? 'none' : (saved ? saved.mail : 'unknown');
+      const hidden = loaded ? 0 : hiddenLinkCount();
+      const soc = socials.length ? socials : (loaded && !hidden ? [] : (saved ? saved.soc : null));
+      const definitive = loaded || hasMail || box || socials.length > 0;
+      if (definitive && (!saved || saved.mail !== mail || JSON.stringify(saved.soc) !== JSON.stringify(soc))) { const m = readMap(K.sig); m[ch.urlKey] = { mail, soc, t: Date.now() }; set(K.sig, m); }
+      return { mail, soc };
     }
-    function showAboutFull(ch, links) {
-      const sigKey = ch.urlKey;
-      closePopup();
-      host = mkHost();
-      const root = host.attachShadow({ mode: 'closed' });
-      setHTML(root, `
-        <style>
-          * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
-          .box { width:330px; max-height:70vh; overflow:auto; padding:14px; border-radius:14px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 10px 30px rgba(0,0,0,.3); font-size:14px; position:relative; }
-          h4 { margin:0 0 4px; font-size:14px; } .name { margin:0 0 8px; color:#444; font-size:12px; }
-          label { display:flex; gap:8px; align-items:flex-start; padding:5px 0; font-size:13px; cursor:pointer; border-top:1px solid #eee; }
-          label span { overflow-wrap:anywhere; } label small { display:block; color:#777; font-size:11px; }
-          .btns { display:flex; gap:6px; margin-top:10px; }
-          button { all:unset; cursor:pointer; text-align:center; padding:7px 10px; border-radius:10px; border:1px solid #ccc; background:#f4f4f4; font-size:13px; }
-          button.main { background:#2f6df6; border-color:#2f6df6; color:#fff; font-weight:600; }
-          .x { position:absolute; top:6px; right:10px; cursor:pointer; color:#777; font-size:16px; }
-          .ok { padding:6px 2px; font-weight:600; color:#1d6b35; }
-        </style>
-        <div class="box"><span class="x" title="Not now">×</span>
-          <h4>Save these links in the creator's file?</h4><p class="name"></p>
-          <div class="list"></div>
-          <p class="found" style="margin:8px 0 0;font-size:11px;color:#777"></p>
-          <div class="btns"><button class="main" data-k="save">Save ticked</button><button data-k="rescan">Re-scan</button><button data-k="no">Not now</button></div>
-        </div>`);
-      root.querySelector('.name').textContent = ch.name || ch.url;
-      {
-        const info = freshAbout(ch);
-        root.querySelector('.found').textContent = `Found ${info.all.length} link${info.all.length === 1 ? '' : 's'} on this page` + (info.hidden && info.hidden > 0 ? ` · YouTube says ${info.hidden} more ${info.hidden === 1 ? 'is' : 'are'} hidden: open the About tab (…more), then press Re-scan` : '') + '.';
+    // small notes in the pill: "no email" / "no socials" in red, what was found in green, "unchecked" in grey
+    function sigChips(ch) {
+      const g = readSignals(ch), out = [];
+      out.push(g.mail === 'found' ? ['ok', '✉️ email in the text'] : g.mail === 'box' ? ['ok', '✉️ email behind captcha'] : g.mail === 'none' ? ['bad', '⚠ no email'] : null);
+      out.push(Array.isArray(g.soc) ? (g.soc.length ? ['ok', '💬 ' + g.soc.join(' · ')] : ['bad', '⚠ no socials']) : null);
+      if (!out[0] && !out[1]) out.push(['mu', '❔ open the description (…more) to check email and socials']);
+      else if (!out[0]) out[0] = ['mu', '❔ email unchecked']; else if (!out[1]) out[1] = ['mu', '❔ socials unchecked'];
+      return out.filter(Boolean);
+    }
+    function updateSigChips(root, ch) {
+      const el = root.querySelector('.sig'); if (!el) return;
+      const chips = sigChips(ch), key = JSON.stringify(chips);
+      if (el.dataset.k === key) return;
+      el.dataset.k = key; el.textContent = '';
+      for (const [cls, txt] of chips) { const c = document.createElement('span'); c.className = 'chip ' + cls; c.textContent = txt; el.appendChild(c); }
+    }
+    // keeps the saved result fresh while you read the About page, even before the creator is in a list
+    function tickSig() { const ch = readChannel(); if (ch && CHANNEL_PATH.test(location.pathname)) readSignals(ch); }
+    // after adding a creator: open the channel description and scroll to the "View email address" box so the email can be taken right away
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    function clickAboutOpener() {
+      const cands = [...document.querySelectorAll('yt-description-preview-view-model button, yt-description-preview-view-model [role="button"], #page-header button, #page-header [role="button"], #page-header a')];
+      const more = cands.find(e => /^(…|\.\.\.)?\s*more$/i.test((e.textContent || '').trim())) || cands.find(e => /more about this channel/i.test(e.getAttribute('aria-label') || '')) || document.querySelector('yt-description-preview-view-model button');
+      if (more) { more.click(); return true; }
+      const tab = [...document.querySelectorAll('yt-tab-shape, tp-yt-paper-tab, a')].find(e => /^about$/i.test((e.textContent || '').trim()));
+      if (tab) { tab.click(); return true; }
+      return false;
+    }
+    function closeAbout() {
+      const x = document.querySelector('ytd-engagement-panel-title-header-renderer #visibility-button button, ytd-engagement-panel-section-list-renderer button[aria-label="Close"]');
+      if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+    }
+    async function openAboutForEmail(ch) {
+      const sg = readMap(K.sig)[ch.urlKey];
+      if (sg && (sg.mail === 'none' || sg.mail === 'found')) return;
+      let opened = false;
+      if (!aboutLoaded()) { opened = clickAboutOpener(); if (!opened) return; }
+      for (let i = 0; i < 25; i++) {
+        await sleep(400);
+        const b = emailBox();
+        if (b) { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.style.outline = '3px solid #2f6df6'; toast('Solve the captcha, then click ✉️ + Info next to the email'); return; }
+        if (aboutLoaded() && i > 5) break;
       }
-      const list = root.querySelector('.list');
-      links.forEach((l, i) => {
-        const lab = document.createElement('label'), cb = document.createElement('input'), sp = document.createElement('span'), sm = document.createElement('small');
-        cb.type = 'checkbox'; cb.checked = true; cb.dataset.i = String(i);
-        sp.textContent = l.title; sm.textContent = l.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60); sp.appendChild(sm);
-        lab.appendChild(cb); lab.appendChild(sp); list.appendChild(lab);
-      });
-      const seen = () => { const m = readMap(K.aboutSeen), old = (m[sigKey] || '').split('|').filter(Boolean); m[sigKey] = [...new Set(old.concat(links.map(l => l.url)))].join('|'); set(K.aboutSeen, m); };
-      root.addEventListener('click', e => {
-        if (e.target.classList.contains('x')) { seen(); afterClose(); return; }
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.k === 'no') { seen(); afterClose(); return; }
-        if (b.dataset.k === 'rescan') { const f = freshAbout(ch); showAboutFull(ch, f.fresh); return; }
-        const chosen = [...root.querySelectorAll('input:checked')].map(c => links[+c.dataset.i]).filter(Boolean);
-        seen();
-        if (chosen.length) {
-          const q = readList(K.linkq); q.push({ qid: `l-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys: ch.keys, links: chosen }); set(K.linkq, q);
-        }
-        setHTML(root.querySelector('.box'), `<div class="ok">${chosen.length ? 'Saved ' + chosen.length + ' link' + (chosen.length > 1 ? 's' : '') + ' ✓<br><span style="font-weight:400;color:#555;font-size:12px">They reach your timer site when that page is open.</span>' : 'Nothing saved'}</div>`);
-        setTimeout(afterClose, 3000);
-      });
-      document.documentElement.appendChild(host);
+      readSignals(ch);
+      if (opened) closeAbout();
     }
     // ---- watch page: a video you commented on (YouTube Timestamp Comments) goes to its creator's links ----
     const WATCH_ID = () => (location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null);
@@ -658,7 +749,7 @@
     window.addEventListener('yt-navigate-finish', schedule);
     window.addEventListener('popstate', schedule);
     // safety net: if no navigation event fires, a change of address is noticed within a second
-    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); try { localStorage.setItem('yop:known', JSON.stringify(readList(K.known))); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
+    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); scanLinks(); tickSig(); try { localStorage.setItem('yop:known', JSON.stringify(readList(K.known))); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
     if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Ask about this channel now', () => {
       const ch = readChannel();
       if (!ch) { alert('Open a channel page first (youtube.com/@name).'); return; }

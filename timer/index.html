@@ -706,6 +706,12 @@
       var ok = TSA.addLinksByKeys(m.keys, m.links); S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
       window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'links-add-ok', qid: m.qid, ok: ok }, location.origin);
     });
+    window.addEventListener('message', function (e) {   // a link unticked on YouTube: taken out of the creator's links
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'links-del') return;
+      var ok = TSA.removeLinksByKeys(m.keys, m.links); S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
+      window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'links-add-ok', qid: m.qid, ok: ok }, location.origin);
+    });
     /* 📁 Links popup: everything linked to one creator */
     var linksFor = '', linkEdit = '', hostOf = function (u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
     var KIND_LABEL = { chat: 'AI chat', job: 'Job page', site: 'Website', social: 'Social', video: 'YouTube', mail: 'Gmail', other: 'Other' };
@@ -747,10 +753,13 @@
       var last = Math.max(lastFu, lastEx);
       var nv = TSA.newVideos(x).length, all = TSA.videosFor(x).length, seen = Math.max(0, all - nv);
       var row = function (k, v) { return '<div class="dk">' + k + '</div><div class="dv">' + v + '</div>'; };
-      $('lkDetails').innerHTML = row('Stage', stage + (state ? ' · ' + state : '')) +
+      var detOpen = false; try { detOpen = localStorage.getItem('tsa2_detopen') === '1'; } catch (e) { /* closed */ }
+      var summary = '<button type="button" class="ghost detb" data-det aria-expanded="' + detOpen + '">' + (detOpen ? '▾' : '▸') + ' Details</button><span class="muted detsum">' + (f ? TSA.STAGE_LABEL[f.stage] : 'To reach out') + ' · 🎬 ' + nv + ' new</span>';
+      var grid = row('Stage', stage + (state ? ' · ' + state : '')) +
         row('Messages', f ? '📤 ' + mc.sent + ' sent · 📥 ' + mc.got + ' received · 🔁 ' + exn + ' exchange' + (exn === 1 ? '' : 's') : dash) +
         row('Dates', 'Reached out <b>' + (f ? day(f.started) : '—') + '</b> · Last message <b>' + day(last) + '</b> · Next <b>' + (f && f.status === 'active' && !f.ni ? day(f.due) : '—') + '</b>') +
         row('Videos', '🎬 <b>' + nv + ' new</b> · ' + seen + ' seen' + (x.muteVids ? ' · 🔕 alerts off' : '') + ' <button type="button" class="ghost" id="lkSeenAll"' + (nv ? '' : ' disabled') + ' title="Mark every new video of this creator as seen">✓ Mark all seen</button>');
+      $('lkDetails').innerHTML = summary + (detOpen ? '<div class="dgrid">' + grid + '</div>' : '');
     }
     function stageLogOf(f) { return f.stage === 'A' ? f.log : f.stage === 'B' ? f.logB : f.logC; }
     /* 🎬 videos of this creator: collapsed by default; new ones first (green dot), then the latest 3 older (greyed) */
@@ -827,6 +836,7 @@
       if (t && t.dataset.vidsToggle) { vidsOpen = !vidsOpen; paintVids(x); return; }
     });
     $('lkDetails').addEventListener('click', function (e) {
+      if (e.target.closest('[data-det]')) { try { localStorage.setItem('tsa2_detopen', localStorage.getItem('tsa2_detopen') === '1' ? '0' : '1'); } catch (er) { /* ignore */ } if (linksFor) paintLinks(); return; }
       if (!e.target.closest('#lkSeenAll')) return;
       if (!linksFor) return; TSA.feedSeenNow(linksFor); S = TSA.get(); lastLstHtml = ''; renderFollow(); paintLinks();
       window.dispatchEvent(new CustomEvent('tsa-videos-changed'));

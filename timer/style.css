@@ -667,7 +667,7 @@ dialog.linksdlg { width: min(720px, 96vw); height: min(640px, 90vh); max-height:
 
 .linksdlg .lkactions button.lkon { background: #e3f6e8; border-color: #3aa55d; color: #17692f; }
 
-.linksdlg .lkdetails { display: grid; grid-template-columns: 78px 1fr; gap: 3px 10px; align-items: center; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 13px; flex: none; }
+.linksdlg .lkdetails { display: block; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 13px; flex: none; }
 .linksdlg .lkdetails .dk { color: var(--muted, #777); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 .linksdlg .lkdetails .dv { min-width: 0; overflow-wrap: anywhere; }
 .linksdlg .lkdetails button { padding: 2px 8px; font-size: 12px; margin-left: 6px; }
@@ -693,3 +693,7 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .lstdlg .ldet { margin: 4px 0 0 38px; padding: 6px 10px; border-left: 3px solid var(--line); font-size: 12px; display: flex; flex-wrap: wrap; gap: 3px 16px; }
 .lstdlg .ldet .lnote, .lstdlg .ldet .fuhow { flex-basis: 100%; margin-left: 0; }
 .lstdlg .ldet b { color: var(--muted, #777); font-weight: 600; margin-right: 3px; }
+
+.linksdlg .lkdetails .dgrid { display: grid; grid-template-columns: 78px 1fr; gap: 3px 10px; align-items: center; margin-top: 8px; }
+.linksdlg .lkdetails .detb { margin: 0 8px 0 0; }
+.linksdlg .lkdetails .detsum { font-size: 12px; }
