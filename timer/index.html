@@ -712,6 +712,13 @@
       var ok = TSA.removeLinksByKeys(m.keys, m.links); S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
       window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'links-add-ok', qid: m.qid, ok: ok }, location.origin);
     });
+    window.addEventListener('message', function (e) {   // "Remove from outreach" on a YouTube channel page
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'lead-del') return;
+      var ok = TSA.removeByKeys(m.keys); S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks();
+      if (ok) showNotice('Removed from outreach');
+      window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'lead-del-ok', qid: m.qid, ok: ok }, location.origin);
+    });
     /* 📁 Links popup: everything linked to one creator */
     var linksFor = '', linkEdit = '', hostOf = function (u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
     var KIND_LABEL = { chat: 'AI chat', job: 'Job page', site: 'Website', social: 'Social', video: 'YouTube', mail: 'Gmail', other: 'Other' };
