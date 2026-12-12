@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.7
+// @version      2.8
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -437,6 +437,7 @@
     // an outside link (YouTube wraps them in a redirect) -> clean address, or null for YouTube/Google's own pages
     const cleanLink = raw => {
       try {
+        if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^https?:/i.test(raw)) return null;   // mailto:, tel:, javascript: ... are not links
         let u = new URL(/^(https?:)?\/\//i.test(raw) ? raw : 'https://' + raw);
         if (/(^|\.)youtube\.com$/i.test(u.hostname) && u.pathname === '/redirect') u = new URL(u.searchParams.get('q') || '');
         if (!/^https?:$/.test(u.protocol) || OWN_HOST.test(u.hostname)) return null;
@@ -514,19 +515,20 @@
     function scanEmails() {
       const keys = mailKeys(); if (!keys) return;
       const root = document.querySelector('#page-manager') || document.body; if (!root) return;
-      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.nodeValue.includes('@') && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('button.yop-mail')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.nodeValue.includes('@') && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('button.yop-mail, a[href^="mailto:"]')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
       const nodes = []; while (w.nextNode() && nodes.length < 40) nodes.push(w.currentNode);
       for (const n of nodes) {
         const emails = [...new Set(n.nodeValue.match(EMAIL_RE) || [])];
         let at = n.nextSibling;
-        const have = new Set(); while (at && at.nodeType === 1 && at.classList && at.classList.contains('yop-mail')) { have.add(at.dataset.email); at = at.nextSibling; }
+        const have = new Set(); while (at && at.nodeType === 1 && at.classList && (at.classList.contains('yop-mail') || at.classList.contains('yop-link'))) { if (at.dataset.email) have.add(at.dataset.email); at = at.nextSibling; }
         for (const em of emails) if (!have.has(em)) n.parentNode.insertBefore(mkMailBtn(em, keys), at);
       }
       for (const a of document.querySelectorAll('a[href^="mailto:"]')) {
         const em = decodeURIComponent(a.getAttribute('href').slice(7).split('?')[0]).trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) continue;
-        const nx = a.nextSibling; if (nx && nx.nodeType === 1 && nx.classList && nx.classList.contains('yop-mail')) continue;
-        if (a.parentNode) a.parentNode.insertBefore(mkMailBtn(em, keys), nx);
+        let nx = a.nextSibling, has = false;
+        while (nx && nx.nodeType === 1 && nx.classList && (nx.classList.contains('yop-mail') || nx.classList.contains('yop-link'))) { if (nx.dataset.email === em) has = true; nx = nx.nextSibling; }
+        if (!has && a.parentNode && !a.querySelector('button.yop-mail')) a.parentNode.insertBefore(mkMailBtn(em, keys), a.nextSibling);
       }
     }
 
