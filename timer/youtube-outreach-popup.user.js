@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.9
+// @version      2.10
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -514,15 +514,6 @@
     }
     function scanEmails() {
       const keys = mailKeys(); if (!keys) return;
-      const root = document.querySelector('#page-manager') || document.body; if (!root) return;
-      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.nodeValue.includes('@') && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('button.yop-mail, a[href^="mailto:"]')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
-      const nodes = []; while (w.nextNode() && nodes.length < 40) nodes.push(w.currentNode);
-      for (const n of nodes) {
-        const emails = [...new Set(n.nodeValue.match(EMAIL_RE) || [])];
-        let at = n.nextSibling;
-        const have = new Set(); while (at && at.nodeType === 1 && at.classList && (at.classList.contains('yop-mail') || at.classList.contains('yop-link'))) { if (at.dataset.email) have.add(at.dataset.email); at = at.nextSibling; }
-        for (const em of emails) if (!have.has(em)) n.parentNode.insertBefore(mkMailBtn(em, keys), at);
-      }
       for (const a of document.querySelectorAll('a[href^="mailto:"]')) {
         const em = decodeURIComponent(a.getAttribute('href').slice(7).split('?')[0]).trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) continue;
@@ -585,7 +576,7 @@
         const tx = (a.textContent || '').replace(/\s+/g, ' ').trim();
         a.parentNode.insertBefore(mkLinkBtn(url, (tx && !/^(https?:|www\.)/i.test(tx) ? tx : new URL(url).hostname.replace(/^www\./, '')).slice(0, 80), keys), a.nextSibling);
       }
-      scanDescriptionText(keys);
+      scanTextHits(keys);
     }
 
     // ---- links and social handles that are only typed as text in a description ("MERCH: https://…", "TikTok: @name"):
@@ -607,34 +598,26 @@
       }
       return out;
     }
-    function scanDescriptionText(keys) {
-      const els = [...document.querySelectorAll('yt-attributed-string, yt-description-preview-view-model, #description-inner')].filter(e => !e.querySelector('yt-attributed-string, yt-description-preview-view-model, #description-inner') && e.closest(LINK_SCOPE));
-      const ranges = [];
-      for (const el of els) {
-        const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentNode && !n.parentNode.closest('a, button, #yop-strip, .yop-strip, script, style') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
-        const hits = new Map(); let n, guard = 0;
-        while ((n = w.nextNode()) && guard++ < 200) {
-          for (const h of textHits(n.nodeValue)) {
-            if (!hits.has(h.url)) hits.set(h.url, h);
-            try { const r = document.createRange(); r.setStart(n, h.at); r.setEnd(n, h.end); ranges.push(r); } catch { /* skip */ }
-          }
+    // an inline button right after every email / link / social handle that is only typed as text (the text is split there, nothing else is changed)
+    function scanTextHits(keys) {
+      const root = document.body; if (!root) return;
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (/[@]|https?:\/\/|www\./i.test(n.nodeValue) && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT|NOSCRIPT)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('a, button, [contenteditable], #yop-sig')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+      const nodes = []; let n; while ((n = w.nextNode()) && nodes.length < 60) nodes.push(n);
+      for (const node of nodes) {
+        const v = node.nodeValue, hits = [];
+        for (const m of v.matchAll(EMAIL_RE)) hits.push({ at: m.index, end: m.index + m[0].length, email: m[0] });
+        for (const h of textHits(v)) hits.push({ at: h.at, end: h.end, url: h.url, title: h.title });
+        hits.sort((a, b) => a.at - b.at);
+        const use = []; for (const h of hits) if (!use.length || h.at >= use[use.length - 1].end) use.push(h);
+        let cur = node;
+        for (let k = use.length - 1; k >= 0; k--) {
+          const h = use[k], nx = h.end === cur.nodeValue.length ? cur.nextSibling : null;
+          if (nx && nx.nodeType === 1 && nx.classList && (nx.classList.contains('yop-mail') || nx.classList.contains('yop-link')) && (nx.dataset.email === h.email || nx.dataset.url === h.url)) continue;
+          if (h.end > cur.nodeValue.length || !cur.parentNode) continue;
+          if (h.end < cur.nodeValue.length) cur.splitText(h.end);
+          cur.parentNode.insertBefore(h.email ? mkMailBtn(h.email, keys) : mkLinkBtn(h.url, h.title, keys), cur.nextSibling);
         }
-        let strip = el.previousElementSibling && el.previousElementSibling.classList.contains('yop-strip') ? el.previousElementSibling : null;
-        if (!hits.size) { if (strip) strip.remove(); continue; }
-        const sig = JSON.stringify([...hits.keys()]);
-        if (strip && strip.dataset.k === sig) continue;
-        if (!strip) { strip = document.createElement('div'); strip.className = 'yop-strip'; el.parentNode.insertBefore(strip, el); }
-        strip.dataset.k = sig; strip.textContent = '';
-        strip.setAttribute('style', 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:4px 0 8px;font:12px Roboto,Arial,sans-serif;color:#888');
-        const cap = document.createElement('span'); cap.textContent = 'In the text:'; strip.appendChild(cap);
-        for (const h of hits.values()) strip.appendChild(mkLinkBtn(h.url, h.title, keys, h.label));
       }
-      try {
-        if (window.CSS && CSS.highlights && typeof Highlight === 'function') {
-          if (!document.getElementById('yop-hl')) { const st = document.createElement('style'); st.id = 'yop-hl'; st.textContent = '::highlight(yop-hit){color:#2f6df6;text-decoration:underline;}'; document.head.appendChild(st); }
-          CSS.highlights.set('yop-hit', new Highlight(...ranges));
-        }
-      } catch { /* colouring is optional */ }
     }
 
     // ---- the always-visible pill: where this creator stands + 🔗 links, 📝 note, 📁 their file on the timer site
@@ -733,7 +716,7 @@
     const socialOf = url => { try { const h = new URL(url).hostname.replace(/^www\./, ''); const f = SOCIALS.find(x => x[0].test(h)); return f ? f[1] : ''; } catch { return ''; } };
     const ABOUT_ROOTS = 'ytd-channel-about-metadata-renderer, ytd-about-channel-renderer, yt-about-channel-view-model, ytd-engagement-panel-section-list-renderer, #page-header, yt-description-preview-view-model';
     const aboutLoaded = () => !!document.querySelector('ytd-channel-about-metadata-renderer, yt-about-channel-view-model, ytd-about-channel-renderer');
-    const emailBox = () => [...document.querySelectorAll(ABOUT_ROOTS.split(',').map(x => x.trim()).flatMap(x => [x + ' button', x + ' a', x + ' yt-button-shape', x + ' ytd-button-renderer', x + ' #email-reveal-container']).join(','))].find(b => /view email address/i.test(b.textContent || ''));
+    const emailBox = () => [...document.querySelectorAll(ABOUT_ROOTS.split(',').map(x => x.trim()).flatMap(x => [x + ' button', x + ' a', x + ' yt-button-shape', x + ' ytd-button-renderer', x + ' #email-reveal-container']).join(','))].find(b => /view email address/i.test(b.textContent || '') && b.getClientRects().length > 0);
     function readSignals(ch) {
       const loaded = aboutLoaded(), saved = readMap(K.sig)[ch.urlKey] || null;
       const text = [...document.querySelectorAll(ABOUT_ROOTS)].map(e => e.textContent || '').join(' ');
