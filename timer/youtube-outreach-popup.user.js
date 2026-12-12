@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.5
+// @version      2.6
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -49,7 +49,7 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1' };
+  const K = { pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
@@ -164,6 +164,24 @@
       if (event.origin !== location.origin || !msg || msg.channel !== 'timer-bridge' || msg.from !== 'page' || msg.type !== 'email-ok') return;
       set(K.mailq, readList(K.mailq).filter(q => q && q.qid !== msg.qid));
     });
+    // creators removed from the outreach list on YouTube
+    const delPosted = {};
+    const deliverDels = () => {
+      if (!isTimerMain) return;
+      const all = readList(K.delq), fresh = all.filter(q => q && q.qid && Date.now() - (q.ts || 0) < 7 * 24 * 3600 * 1000);
+      if (fresh.length !== all.length) set(K.delq, fresh);
+      for (const q of fresh) {
+        if (Date.now() - (delPosted[q.qid] || 0) < 3000) continue;
+        delPosted[q.qid] = Date.now();
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'lead-del', qid: q.qid, keys: q.keys }, location.origin);
+      }
+    };
+    window.addEventListener('message', event => {
+      const msg = event.data;
+      if (event.origin !== location.origin || !msg || msg.channel !== 'timer-bridge' || msg.from !== 'page' || msg.type !== 'lead-del-ok') return;
+      set(K.delq, readList(K.delq).filter(q => q && q.qid !== msg.qid));
+      scanKnown();
+    });
     if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(K.queue, deliver);
     window.addEventListener('storage', e => { if (e.key === DATA_KEY) scanKnown(); });
     // channel profile pictures seen on YouTube; the timer site keeps those that belong to channels in its lists
@@ -176,7 +194,7 @@
       picsSig = sig; picsAt = Date.now();
       window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'pics', pics: flat }, location.origin);
     };
-    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); if (isTimerMain) sendPics(); }, 2500);
+    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); deliverDels(); if (isTimerMain) sendPics(); }, 2500);
     scanKnown(); setTimeout(deliver, 1200);
   }
 
@@ -378,6 +396,35 @@
       ta.focus();
     }
 
+    // ---- remove the creator from the outreach list (asks first; the timer site applies it when its page is open) ----
+    function showRemove(ch) {
+      closePopup();
+      host = mkHost();
+      const root = host.attachShadow({ mode: 'closed' });
+      setHTML(root, `
+        <style>
+          * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
+          .box { width:310px; padding:14px; border-radius:14px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 10px 30px rgba(0,0,0,.3); font-size:14px; position:relative; }
+          h4 { margin:0 0 4px; font-size:14px; } .name { margin:0 0 8px; color:#444; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+          p.t { margin:0 0 10px; font-size:12px; color:#555; } .btns { display:flex; gap:6px; }
+          button { all:unset; cursor:pointer; text-align:center; padding:7px 10px; border-radius:10px; border:1px solid #ccc; background:#f4f4f4; font-size:13px; }
+          button.danger { background:#c62828; border-color:#c62828; color:#fff; font-weight:600; }
+          .ok { padding:6px 2px; font-weight:600; color:#1d6b35; }
+        </style>
+        <div class="box"><h4>Remove from your outreach list?</h4><p class="name"></p>
+          <p class="t">Takes the creator out of “To reach out” / follow-ups on your timer site (the +1 already counted stays).</p>
+          <div class="btns"><button class="danger" data-k="yes">Remove</button><button data-k="no">Cancel</button></div></div>`);
+      root.querySelector('.name').textContent = ch.name || ch.url;
+      root.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.k === 'no') { afterClose(); return; }
+        const q = readList(K.delq); q.push({ qid: `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys: ch.keys, ts: Date.now() }); set(K.delq, q);
+        setHTML(root.querySelector('.box'), '<div class="ok">Removed ✓<br><span style="font-weight:400;color:#555;font-size:12px">Your timer site applies it when that page is open.</span></div>');
+        setTimeout(afterClose, 2500);
+      });
+      document.documentElement.appendChild(host);
+    }
+
     // ---- clip: the selected text goes straight into the creator's note (with the page and the date), nothing is asked ----
     let lastSel = { t: '', at: 0 };
     document.addEventListener('selectionchange', () => { const t = String(window.getSelection ? window.getSelection() : '').trim(); if (t) lastSel = { t, at: Date.now() }; });
@@ -563,7 +610,7 @@
           button { all:unset; cursor:pointer; padding:4px 8px; border-radius:12px; font-size:12px; background:#f0f0f0; }
           button:hover { background:#e0e0e0; } button.hot { background:#2f6df6; color:#fff; font-weight:600; }
         </style>` + (known
-          ? '<div class="pill"><span class="st"></span><span class="sig"></span><button data-p="note">📝 Note</button><button data-p="clip" title="Save the selected text in their note">📎 Clip</button><button data-p="file" title="Open their 📁 Links on your timer site">📁 Links</button></div>'
+          ? '<div class="pill"><span class="st"></span><span class="sig"></span><button data-p="note">📝 Note</button><button data-p="clip" title="Save the selected text in their note">📎 Clip</button><button data-p="file" title="Open their 📁 Links on your timer site">📁 Links</button><button data-p="del" title="Remove this creator from your outreach list">🗑</button></div>'
           : '<div class="pill"><button data-p="ask" class="hot">📌 Add to outreach</button></div>'));
       pillState = { host, ch, root, known };
       root.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // keeps the page's text selected
@@ -573,6 +620,7 @@
         if (p === 'clip') { clipSelection(ch.keys, ch.name); return; }
         if (p === 'ask') showPopup(ch);
         else if (p === 'note') showNote(ch);
+        else if (p === 'del') showRemove(ch);
         else if (p === 'file') window.open(`${TIMER_ORIGINS[0]}${TIMER_PATH}/?links=${encodeURIComponent(ch.keys[0])}`, '_blank', 'noopener');
       });
       document.documentElement.appendChild(host);
@@ -656,13 +704,28 @@
     }
     function updateSigChips(root, ch) {
       const el = root.querySelector('.sig'); if (!el) return;
-      const chips = sigChips(ch), key = JSON.stringify(chips);
+      const chips = headerSigOk ? [] : sigChips(ch), key = JSON.stringify(chips);
       if (el.dataset.k === key) return;
       el.dataset.k = key; el.textContent = '';
       for (const [cls, txt] of chips) { const c = document.createElement('span'); c.className = 'chip ' + cls; c.textContent = txt; el.appendChild(c); }
     }
-    // keeps the saved result fresh while you read the About page, even before the creator is in a list
-    function tickSig() { const ch = readChannel(); if (ch && CHANNEL_PATH.test(location.pathname)) readSignals(ch); }
+    // the notes sit in the page itself, under the channel name / handle / picture; if that spot cannot be found they stay in the pill
+    let headerSigOk = false;
+    function tickSig() {
+      const ch = readChannel(), old = document.getElementById('yop-sig');
+      if (!ch || !CHANNEL_PATH.test(location.pathname)) { if (old) old.remove(); headerSigOk = false; return; }
+      const chips = sigChips(ch);
+      const anchor = document.querySelector('yt-page-header-view-model yt-content-metadata-view-model, yt-page-header-renderer yt-content-metadata-view-model, ytd-c4-tabbed-header-renderer #meta, #channel-header-container #meta');
+      if (!anchor) { if (old) old.remove(); headerSigOk = false; return; }
+      headerSigOk = true;
+      const key = ch.urlKey + JSON.stringify(chips);
+      if (old && old.dataset.k === key && old.previousElementSibling === anchor) return;
+      const el = old || document.createElement('div');
+      el.id = 'yop-sig'; el.dataset.k = key; el.textContent = '';
+      el.setAttribute('style', 'display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 2px;font:600 13px Roboto,Arial,sans-serif;');
+      for (const [cls, txt] of chips) { const c = document.createElement('span'); c.textContent = txt; c.setAttribute('style', 'color:' + (cls === 'bad' ? '#e53935' : cls === 'ok' ? '#2e9e57' : '#888') + (cls === 'mu' ? ';font-weight:400' : '')); el.appendChild(c); }
+      anchor.insertAdjacentElement('afterend', el);
+    }
     // after adding a creator: open the channel description and scroll to the "View email address" box so the email can be taken right away
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     function clickAboutOpener() {
