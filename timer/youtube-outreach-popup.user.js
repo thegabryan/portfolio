@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.8
+// @version      2.9
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -545,13 +545,13 @@
     }
     function paintLinkBtn(b) {
       const on = linkOn(JSON.parse(b.dataset.keys), b.dataset.url);
-      b.textContent = on ? '☑ Info' : '☐ Info';
+      b.textContent = (on ? '☑ ' : '☐ ') + (b.dataset.label || 'Info');
       b.style.background = on ? '#1d6b35' : '#2f6df6';
       b.title = on ? 'Saved in this creator\'s links on your timer site. Click to remove it.' : `Click to add ${b.dataset.url} to this creator's links on your timer site`;
     }
-    function mkLinkBtn(url, title, keys) {
+    function mkLinkBtn(url, title, keys, label) {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'yop-link'; b.dataset.url = url; b.dataset.keys = JSON.stringify(keys);
+      b.type = 'button'; b.className = 'yop-link'; b.dataset.url = url; if (label) b.dataset.label = label; b.dataset.keys = JSON.stringify(keys);
       b.setAttribute('style', 'all:unset;cursor:pointer;margin:0 4px;padding:1px 7px;border-radius:10px;color:#fff;font:600 11px Roboto,Arial,sans-serif;vertical-align:middle;');
       b.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
@@ -585,16 +585,56 @@
         const tx = (a.textContent || '').replace(/\s+/g, ' ').trim();
         a.parentNode.insertBefore(mkLinkBtn(url, (tx && !/^(https?:|www\.)/i.test(tx) ? tx : new URL(url).hostname.replace(/^www\./, '')).slice(0, 80), keys), a.nextSibling);
       }
-      for (const root of document.querySelectorAll(LINK_SCOPE)) {
-        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => /\b(?:https?:\/\/|www\.)\S/i.test(n.nodeValue) && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT|A)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('a, button.yop-link, button.yop-mail') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
-        const nodes = []; while (w.nextNode() && nodes.length < 30) nodes.push(w.currentNode);
-        for (const n of nodes) {
-          const nx = n.nextSibling; if (nx && nx.nodeType === 1 && nx.classList && nx.classList.contains('yop-link')) continue;
-          const m = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/i.exec(n.nodeValue); if (!m) continue;
-          const url = cleanLink(m[0].replace(/[.,;:!?…]+$/, '')); if (!url) continue;
-          n.parentNode.insertBefore(mkLinkBtn(url, new URL(url).hostname.replace(/^www\./, ''), keys), n.nextSibling);
+      scanDescriptionText(keys);
+    }
+
+    // ---- links and social handles that are only typed as text in a description ("MERCH: https://…", "TikTok: @name"):
+    // coloured in the text, and listed as ☐/☑ chips just above it (the text itself is never touched) ----
+    const HANDLE_URL = { instagram: h => `https://www.instagram.com/${h}`, insta: h => `https://www.instagram.com/${h}`, ig: h => `https://www.instagram.com/${h}`, tiktok: h => `https://www.tiktok.com/@${h}`,
+      twitter: h => `https://x.com/${h}`, x: h => `https://x.com/${h}`, facebook: h => `https://www.facebook.com/${h}`, fb: h => `https://www.facebook.com/${h}`, threads: h => `https://www.threads.net/@${h}`,
+      snapchat: h => `https://www.snapchat.com/add/${h}`, twitch: h => `https://www.twitch.tv/${h}`, telegram: h => `https://t.me/${h}`, bluesky: h => `https://bsky.app/profile/${h}` };
+    const TEXT_HITS = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+|\b(instagram|insta|ig|tiktok|twitter|x|facebook|fb|threads|snapchat|twitch|telegram|bluesky)\b\s*[:\-–—]?\s*@([A-Za-z0-9._]{2,30})/gi;
+    function textHits(str) {
+      const out = []; TEXT_HITS.lastIndex = 0; let m;
+      while ((m = TEXT_HITS.exec(str))) {
+        if (m[1]) {
+          const h = m[2].replace(/\.+$/, ''), f = HANDLE_URL[m[1].toLowerCase()]; if (!f || h.length < 2) continue;
+          out.push({ at: m.index, end: m.index + m[0].length - (m[2].length - h.length), url: f(h), label: m[1].replace(/^./, c => c.toUpperCase()).replace(/^Ig$|^Insta$/i, 'Instagram').replace(/^Fb$/i, 'Facebook').replace(/^X$/i, 'X') + ' @' + h, title: m[1].replace(/^./, c => c.toUpperCase()) + ' @' + h });
+        } else {
+          const raw = m[0].replace(/[.,;:!?…]+$/, ''), url = cleanLink(raw); if (!url) continue;
+          out.push({ at: m.index, end: m.index + raw.length, url, label: new URL(url).hostname.replace(/^www\./, ''), title: new URL(url).hostname.replace(/^www\./, '') });
         }
       }
+      return out;
+    }
+    function scanDescriptionText(keys) {
+      const els = [...document.querySelectorAll('yt-attributed-string, yt-description-preview-view-model, #description-inner')].filter(e => !e.querySelector('yt-attributed-string, yt-description-preview-view-model, #description-inner') && e.closest(LINK_SCOPE));
+      const ranges = [];
+      for (const el of els) {
+        const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentNode && !n.parentNode.closest('a, button, #yop-strip, .yop-strip, script, style') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+        const hits = new Map(); let n, guard = 0;
+        while ((n = w.nextNode()) && guard++ < 200) {
+          for (const h of textHits(n.nodeValue)) {
+            if (!hits.has(h.url)) hits.set(h.url, h);
+            try { const r = document.createRange(); r.setStart(n, h.at); r.setEnd(n, h.end); ranges.push(r); } catch { /* skip */ }
+          }
+        }
+        let strip = el.previousElementSibling && el.previousElementSibling.classList.contains('yop-strip') ? el.previousElementSibling : null;
+        if (!hits.size) { if (strip) strip.remove(); continue; }
+        const sig = JSON.stringify([...hits.keys()]);
+        if (strip && strip.dataset.k === sig) continue;
+        if (!strip) { strip = document.createElement('div'); strip.className = 'yop-strip'; el.parentNode.insertBefore(strip, el); }
+        strip.dataset.k = sig; strip.textContent = '';
+        strip.setAttribute('style', 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:4px 0 8px;font:12px Roboto,Arial,sans-serif;color:#888');
+        const cap = document.createElement('span'); cap.textContent = 'In the text:'; strip.appendChild(cap);
+        for (const h of hits.values()) strip.appendChild(mkLinkBtn(h.url, h.title, keys, h.label));
+      }
+      try {
+        if (window.CSS && CSS.highlights && typeof Highlight === 'function') {
+          if (!document.getElementById('yop-hl')) { const st = document.createElement('style'); st.id = 'yop-hl'; st.textContent = '::highlight(yop-hit){color:#2f6df6;text-decoration:underline;}'; document.head.appendChild(st); }
+          CSS.highlights.set('yop-hit', new Highlight(...ranges));
+        }
+      } catch { /* colouring is optional */ }
     }
 
     // ---- the always-visible pill: where this creator stands + 🔗 links, 📝 note, 📁 their file on the timer site
@@ -698,7 +738,7 @@
       const loaded = aboutLoaded(), saved = readMap(K.sig)[ch.urlKey] || null;
       const text = [...document.querySelectorAll(ABOUT_ROOTS)].map(e => e.textContent || '').join(' ');
       const hasMail = (text.match(EMAIL_RE) || []).length > 0, box = !!emailBox();
-      const socials = [...new Set(readAboutLinks().map(l => socialOf(l.url)).filter(Boolean))];
+      const socials = [...new Set(readAboutLinks().map(l => socialOf(l.url)).concat(textHits(text).map(h => socialOf(h.url))).filter(Boolean))];
       const mail = hasMail ? 'found' : box ? 'box' : loaded ? 'none' : (saved ? saved.mail : 'unknown');
       const hidden = loaded ? 0 : hiddenLinkCount();
       const soc = socials.length ? socials : (loaded && !hidden ? [] : (saved ? saved.soc : null));
