@@ -697,3 +697,9 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .linksdlg .lkdetails .dgrid { display: grid; grid-template-columns: 78px 1fr; gap: 3px 10px; align-items: center; margin-top: 8px; }
 .linksdlg .lkdetails .detb { margin: 0 8px 0 0; }
 .linksdlg .lkdetails .detsum { font-size: 12px; }
+
+.linksdlg .ytemail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 8px; }
+.linksdlg .emchip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border: 1px solid var(--line); border-radius: 12px; font-size: 12px; }
+.linksdlg .emchip .emx { all: unset; cursor: pointer; padding: 0 5px; color: var(--muted, #777); }
+.linksdlg .emchip .emx:hover { color: #c62828; }
+.linksdlg .ytemail input { flex: 1; min-width: 140px; }

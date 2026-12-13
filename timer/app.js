@@ -860,7 +860,7 @@
   function gmailFor(it) {
     var q = it && String(it.gmailQ || '').trim() ? it.gmailQ : '';
     if (!q) {   // default: the creator's email when known, else the name
-      var nm = gmailQuery(it && it.name) || gmailQuery(String((it && it.url) || '').replace(/^.*youtube\.com\/@?|[?#].*$/gi, '')), em = String((it && it.email) || '').trim();
+      var nm = gmailQuery(it && it.name) || gmailQuery(String((it && it.url) || '').replace(/^.*youtube\.com\/@?|[?#].*$/gi, '')), em = emailsOf(it)[0] || '';
       q = em || nm;   // just the email when known, else the name
     }
     q = String(q || '').toLowerCase(); return { q: q, url: gmailUrl(q) }; }
@@ -1025,11 +1025,24 @@
   function olderVideos(item, n) { var nw = {}; newVideos(item).forEach(function (v) { nw[v.id] = 1; }); return videosFor(item).filter(function (v) { return !nw[v.id]; }).slice(0, n || 3); }
   function setFav(id, on) { var it = leadById(id); if (!it) return false; if (on) it.fav = 1; else delete it.fav; save(); return true; }   // favorite: only changes the style and notifications
   function setLeadEmail(id, email) { var it = leadById(id); if (!it) return false; mailToGmail(it, email); save(); return true; }
-  /* the email also goes into the Gmail search box, so Gmail offers to write to it when nothing was sent yet */
-  function mailToGmail(it, email) {
-    var old = String(it.email || '').trim().toLowerCase(), e = String(email || '').trim().slice(0, 120);
-    it.email = e;
-    if (e) it.gmailQ = e.toLowerCase(); else if (it.gmailQ === old) delete it.gmailQ;
+  /* A creator can have several emails, kept in one field separated by ", ". Each one gets its own Gmail search in the Info popup. */
+  var MAIL_OK = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+  function emailsOf(it) {
+    var seen = {}, out = [];
+    String((it && it.email) || '').split(/[,;\s]+/).forEach(function (e) { e = e.trim(); if (MAIL_OK.test(e) && !seen[e.toLowerCase()]) { seen[e.toLowerCase()] = 1; out.push(e); } });
+    return out;
+  }
+  function mailToGmail(it, email) {   // adds one email (or, with an empty value, clears them all)
+    var e = String(email || '').trim().slice(0, 120), list = emailsOf(it);
+    if (!e) { it.email = ''; return; }
+    if (MAIL_OK.test(e) && !list.some(function (x) { return x.toLowerCase() === e.toLowerCase(); })) list.push(e);
+    it.email = list.join(', ').slice(0, 200);
+    if (it.gmailQ && list.some(function (x) { return x.toLowerCase() === String(it.gmailQ).toLowerCase(); })) delete it.gmailQ;   // an old "email as the search" is not needed any more
+  }
+  function removeLeadEmail(id, email) {
+    var it = leadById(id); if (!it) return false;
+    it.email = emailsOf(it).filter(function (x) { return x.toLowerCase() !== String(email || '').toLowerCase(); }).join(', ');
+    save(); return true;
   }
   function setEmailByKeys(keys, email) { var it = entryByKeys(keys); if (!it || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())) return false; mailToGmail(it, email); save(); return true; }
   function setMuteVids(id, on) { var it = leadById(id); if (!it) return false; if (on) it.muteVids = 1; else delete it.muteVids; save(); return true; }   // no new-video alerts for this creator
@@ -1884,7 +1897,7 @@
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     exportAll: exportAll, importText: importText,
     audio: audio, audioReady: audioReady, testSound: testSound, beep: beep, nudgeBeep: nudgeBeep, alarmStart: alarmStart, alarmStop: alarmStop,
-    setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
+    setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
     dailySummary: dailySummary, sendSummary: sendSummary,
     KEY: KEY, CHRONO_KEY: CHRONO_KEY
   };
