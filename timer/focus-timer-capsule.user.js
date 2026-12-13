@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.6
+// @version      2.7
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -672,7 +672,7 @@
       const act = t.dataset.act; if (!act) return;
       const live = freshState();
       switchTo(live && live.act === act && act !== 'paused' ? 'paused' : act);   // clicking the running one stops it
-      setTimeout(buildSwitcher, 1500);
+      closeAll();   // the timer is changed, so the popup is done
     });
 
     // ---------- the "switch timer?" prompt ----------
