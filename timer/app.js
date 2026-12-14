@@ -51,12 +51,27 @@
   var S = null;
   var memoryOnly = false;
 
+  /* follow-up settings: days to wait before each follow-up (one number per follow-up), per phase, plus the closing message and revisits */
+  function fuDefault() { return { A: [2, 2, 2], B: [1, 2, 2, 2, 2], C: [1, 2, 2, 2, 2], close: true, rev: { on: true, days: 60, last: 90, max: 0 } }; }
+  function fuClean(c) {
+    var d = fuDefault(), n = function (v, lo, hi, dv) { v = Math.round(+v); return v >= lo && v <= hi ? v : dv; };
+    if (!c || typeof c !== 'object') return d;
+    ['A', 'B', 'C'].forEach(function (k) {
+      var l = Array.isArray(c[k]) ? c[k].map(function (v) { return n(v, 1, 365, 0); }).filter(Boolean).slice(0, 20) : [];
+      if (l.length) d[k] = l;
+    });
+    if (c.close === false) d.close = false;
+    var r = c.rev || {};
+    d.rev.on = r.on !== false; d.rev.days = n(r.days, 1, 730, 60); d.rev.last = Math.max(d.rev.days, n(r.last, 1, 1460, 90)); d.rev.max = n(r.max, 0, 99, 0);
+    return d;
+  }
   function defaults() {
     return {
       version: 2,
       favNotes: {},              // favorite notes, key 'act:start'
       settings: {
         autoRestart: false, theme: 'auto', volume: 0.5, beepMinutes: 10, shortPauseSec: 20, goals: {}, autoBackup: true, idleNudgeMin: 30, sleepAfter: 1200,
+        fu: fuDefault(),
         beep: { paused: true, workflow: true, workout: true, eating: true }
       },
       timer: { mode: 'idle' },   // the work countdown: idle | running | paused
@@ -78,6 +93,7 @@
     if (!o || typeof o !== 'object') return d;
     var r = Object.assign(d, o);
     r.settings = Object.assign(defaults().settings, o.settings || {});
+    r.settings.fu = fuClean(o.settings && o.settings.fu);
     r.settings.beep = Object.assign({ paused: true, workflow: true, workout: true, eating: true }, (o.settings && o.settings.beep) || {});
     if (!(r.settings.beepMinutes > 0)) r.settings.beepMinutes = 10;
     if (!(r.settings.shortPauseSec >= 0 && r.settings.shortPauseSec <= 600)) r.settings.shortPauseSec = 20;
@@ -576,7 +592,14 @@
   /* ---------- 'To reach out' list and follow-up reminders ---------- */
 
   /* ---------- outreach pipeline: stages A (initiated) > B (engaged) > C (pitched) > D (closed) ---------- */
-  var STAGE_MAX = { A: 3, B: 5, C: 5 };                  // follow-ups after each stage starts
+  function fuCfg() { return (S && S.settings && S.settings.fu) || fuDefault(); }
+  var STAGE_MAX = {}; ['A', 'B', 'C'].forEach(function (k) { Object.defineProperty(STAGE_MAX, k, { enumerable: true, get: function () { return fuCfg()[k].length; } }); });   // follow-ups after each stage starts (from Settings)
+  function closeN() { return fuCfg().close ? 1 : 0; }
+  /* stage A (with revisits): follow-ups, then the optional closing message, then revisits */
+  function stageCap(f) {
+    if (f.stage === 'A' && f.ext !== false) { var c = fuCfg(), base = c.A.length + closeN(); return c.rev.on ? (c.rev.max > 0 ? base + c.rev.max : Infinity) : base; }
+    return STAGE_MAX[f.stage];
+  }
   var STAGE_NAME = { A: 'Initiated', B: 'Engaged', C: 'Pitched', D: 'Closed' };
   var STAGE_LABEL = { A: 'Waiting for reply', B: 'Replied', C: 'Pitched', D: 'Closed' };   // names shown on screen (no letters)
   function guessSource(url) {
@@ -594,21 +617,21 @@
   function pipeDue(f) {
     var st = f.stage, L = stageLog(f, st), base = L.length ? L[L.length - 1] : stageStart(f, st) || f.started;
     (f.ex || []).forEach(function (e) { if (e.s === st && e.t > base) base = e.t; });   // "they replied, I replied back" restarts the wait
-    var gap = L.length || st === 'A' ? 2 : 1;   // every follow-up is 2 days after the previous one (stage A: the first one too)
-    if (st === 'A' && f.ext !== false && L.length >= 4) gap = REVISIT_DAYS;   // revisits: 60 days after the last one (fine until day 90)
+    var g = fuCfg()[st], n = L.length, gap = n < g.length ? g[n] : g[g.length - 1];   // days after the previous one, from Settings (the closing message uses the last gap)
+    if (st === 'A' && f.ext !== false && n >= g.length + closeN()) gap = fuCfg().rev.days;   // revisits
     var p = dayKey(base).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + gap);
     return d.getTime();
   }
   /* Stage A: follow-ups 1-3 as always, #4 is the short closing message, then a revisit every 60-90 days (only with something new) until stopped. */
-  var REVISIT_DAYS = 60, REVISIT_MAX = 90;
   var CLOSE_TEXT = 'I\'ll stop here. If editing becomes a bottleneck, reply anytime.';
   /* after the closing message (follow-up 4) a lead waits for its revisit date: it lives in the "Waiting" list, not in the other lists */
-  function isWaiting(f, now) { return f.status === 'active' && !f.ni && f.stage === 'A' && f.ext !== false && f.log.length >= 4 && f.due > (now || Date.now()); }
+  function isWaiting(f, now) { return f.status === 'active' && !f.ni && f.stage === 'A' && f.ext !== false && f.log.length >= fuCfg().A.length + closeN() && f.due > (now || Date.now()); }
   function followPhase(f) {
     var L = stageLog(f, f.stage), n = L.length;
     if (f.stage === 'A' && f.ext !== false) {
-      if (n === 3) return { kind: 'close', tag: 'Follow-up 4 · Closing message', tip: 'Last one. Send a short closing message: "' + CLOSE_TEXT + '" Then wait ' + REVISIT_DAYS + '-' + REVISIT_MAX + ' days.' };
-      if (n >= 4) return { kind: 'revisit', tag: 'Revisit #' + (n - 3) + ' · ' + REVISIT_DAYS + '-' + REVISIT_MAX + ' days', tip: 'Only write if they have something new (like a new video of theirs) and mention it. Nothing new? Skip it and wait.' };
+      var c = fuCfg(), nA = c.A.length, rv = c.rev.days + '-' + c.rev.last + ' days';
+      if (c.close && n === nA) return { kind: 'close', tag: 'Follow-up ' + (nA + 1) + ' · Closing message', tip: 'Last one. Send a short closing message: "' + CLOSE_TEXT + '"' + (c.rev.on ? ' Then wait ' + rv + '.' : '') };
+      if (c.rev.on && n >= nA + closeN()) return { kind: 'revisit', tag: 'Revisit #' + (n - nA - closeN() + 1) + ' · ' + rv, tip: 'Only write if they have something new (like a new video of theirs) and mention it. Nothing new? Skip it and wait.' };
     }
     return { kind: 'normal', tag: 'Follow-up ' + (n + 1) + ' of ' + STAGE_MAX[f.stage] };
   }
@@ -616,7 +639,7 @@
   function pipeFix(f) {
     f.count = f.log.length;
     if (f.stage === 'D') { if (f.status === 'active') f.status = 'done'; return; }
-    var max = f.stage === 'A' && f.ext !== false ? Infinity : STAGE_MAX[f.stage], n = stageLog(f, f.stage).length;
+    var max = stageCap(f), n = stageLog(f, f.stage).length;
     if (f.status === 'active' && n >= max) f.status = 'done';
     else if (f.status === 'done' && n < max && !f.closedAuto) f.status = 'active';
     if (f.status === 'active') f.due = pipeDue(f);
@@ -744,6 +767,11 @@
     pipeFix(f); save(); return true;
   }
   /* "They replied, I replied back": one exchange, stamped with the stage and the follow-up count at that moment. Restarts the reminder. */
+  function setFollowCfg(c) {   // from Settings: saves it and recalculates every due date
+    S.settings.fu = fuClean(c);
+    S.outreach.follow.forEach(function (f) { pipeFix(f); });
+    save(); return S.settings.fu;
+  }
   function pipeExchange(id, now, theirsOnly) {   // theirsOnly: they replied and I have not answered (counts as a message received only)
     var f = pipeFind(id); if (!f) return false;
     if (!Array.isArray(f.ex)) f.ex = [];
@@ -1893,7 +1921,7 @@
     storageOK: function () { return !memoryOnly; },
     switchTo: switchTo, newBlock: newBlock, setRange: setRange, rangeExport: rangeExport, download: download, setNote: setNote, setNoteAt: setNoteAt, noteTarget: noteTarget, allNotes: allNotes, heartbeat: heartbeat, tick: tick,
     STAGE_LABEL: STAGE_LABEL, followPhase: followPhase, isWaiting: isWaiting,
-    pipeExchange: pipeExchange, undoPush: undoPush, undoOn: undoOn, undoApply: undoApply, setMuteVids: setMuteVids, setFav: setFav, setLeadEmail: setLeadEmail, setEmailByKeys: setEmailByKeys, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
+    setFollowCfg: setFollowCfg, fuDefault: fuDefault, pipeExchange: pipeExchange, undoPush: undoPush, undoOn: undoOn, undoApply: undoApply, setMuteVids: setMuteVids, setFav: setFav, setLeadEmail: setLeadEmail, setEmailByKeys: setEmailByKeys, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     exportAll: exportAll, importText: importText,

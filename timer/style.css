@@ -703,3 +703,6 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .linksdlg .emchip .emx { all: unset; cursor: pointer; padding: 0 5px; color: var(--muted, #777); }
 .linksdlg .emchip .emx:hover { color: #c62828; }
 .linksdlg .ytemail input { flex: 1; min-width: 140px; }
+.setdlg .fuh { margin: 14px 0 2px; font-size: 14px; }
+.setdlg .fuhint { margin: 0 0 8px; font-size: 12px; }
+.setdlg .fugrid input[type=text] { width: 150px; }
