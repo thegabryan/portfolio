@@ -61,6 +61,18 @@
     
       <label class="sel" title="How many outreaches you want to do each day. Shown in the Outreach today box.">Daily outreach goal <input id="goalInput" type="number" min="1" max="9999" inputmode="numeric" style="width:70px"></label>
   </div>
+  <h3 class="fuh">🔁 Follow-ups</h3>
+  <p class="muted fuhint">Days to wait before each follow-up, one number each: "2, 2, 3" = 3 follow-ups, 2 days after you reached out, then 2, then 3 days after the previous one. Changes apply to everyone in the lists.</p>
+  <div class="setgrid fugrid">
+      <label class="sel">Waiting for reply <input id="fuA" type="text" maxlength="80" aria-label="Days for each follow-up while waiting for a reply"></label>
+      <label class="switch"><input id="fuClose" type="checkbox"><span>Closing message after the last one</span></label>
+      <label class="sel">Replied <input id="fuB" type="text" maxlength="80" aria-label="Days for each follow-up in Replied"></label>
+      <label class="sel">Pitched <input id="fuC" type="text" maxlength="80" aria-label="Days for each follow-up in Pitched"></label>
+      <label class="switch"><input id="fuRev" type="checkbox"><span>Revisits (only write if they have something new)</span></label>
+      <label class="sel">Revisit after <input id="fuDays" type="number" min="1" max="730" inputmode="numeric" style="width:70px"> days, up to day <input id="fuLast" type="number" min="1" max="1460" inputmode="numeric" style="width:70px"></label>
+      <label class="sel">Max revisits <input id="fuMax" type="number" min="0" max="99" inputmode="numeric" style="width:70px"> <span class="muted">0 = no limit</span></label>
+      <button type="button" class="ghost" id="fuReset">Reset to defaults</button>
+  </div>
   <div class="rx" id="rangeExp"></div>
   <div class="drow"><button type="button" class="primary" id="setClose">Close</button></div>
 </dialog>
@@ -246,7 +258,24 @@
   }
 
   /* ---------- settings bar ---------- */
+  /* follow-up settings */
+  function paintFu() {
+    var c = S.settings.fu; if (!c) return;
+    $('fuA').value = c.A.join(', '); $('fuB').value = c.B.join(', '); $('fuC').value = c.C.join(', ');
+    $('fuClose').checked = c.close; $('fuRev').checked = c.rev.on; $('fuDays').value = c.rev.days; $('fuLast').value = c.rev.last; $('fuMax').value = c.rev.max;
+    ['fuDays', 'fuLast', 'fuMax'].forEach(function (id) { $(id).disabled = !c.rev.on; });
+  }
+  function saveFu() {
+    var lst = function (id, old) { var l = $(id).value.split(/[,;\s]+/).map(function (v) { return Math.round(+v); }).filter(function (v) { return v >= 1 && v <= 365; }).slice(0, 20); return l.length ? l : old; };
+    var c = S.settings.fu;
+    S.settings.fu = TSA.setFollowCfg({ A: lst('fuA', c.A), B: lst('fuB', c.B), C: lst('fuC', c.C), close: $('fuClose').checked,
+      rev: { on: $('fuRev').checked, days: +$('fuDays').value, last: +$('fuLast').value, max: +$('fuMax').value } });
+    S = TSA.get(); paintFu(); lastLstHtml = ''; renderFollow();
+  }
+  ['fuA', 'fuB', 'fuC', 'fuClose', 'fuRev', 'fuDays', 'fuLast', 'fuMax'].forEach(function (id) { $(id).addEventListener('change', saveFu); });
+  $('fuReset').addEventListener('click', function () { TSA.setFollowCfg(TSA.fuDefault()); S = TSA.get(); paintFu(); lastLstHtml = ''; renderFollow(); });
   function renderAll() {
+    paintFu();
     $('auto').checked = !!S.settings.autoRestart;
     var v = Math.round((S.settings.volume == null ? 0.5 : S.settings.volume) * 100);
     $('vol').value = v; $('volVal').textContent = v + '%';
