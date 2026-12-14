@@ -710,3 +710,6 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .linksdlg .ytmorebar .detb { padding: 2px 8px; font-size: 12px; margin: 0; }
 .linksdlg .ytmore { padding-bottom: 6px; }
 .linksdlg #linksVids { padding: 0 0 8px; }
+.setdlg .srcl { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.setdlg .srcadd { display: flex; gap: 6px; }
+.setdlg .srcadd input { flex: 1; max-width: 220px; }

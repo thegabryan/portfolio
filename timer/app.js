@@ -744,7 +744,7 @@
     S.outreach.todo = S.outreach.todo.filter(function (t) { return leadKey(t.name, t.url) !== key; });
     var note = cleanNote((opts && opts.note) || (old && old.note));          // a note written in "To reach out" moves along
     var ms = outreachAdd(now, [name, url].filter(Boolean).join(' ').slice(0, 200), note);
-    if (!(opts && opts.noFollow)) startFollow(name, url, now, { note: note, ms: ms, chats: old && old.chats, gmailQ: old && old.gmailQ, source: old && old.source, email: old && old.email });
+    if (!(opts && opts.noFollow)) startFollow(name, url, now, { note: note, ms: ms, chats: old && old.chats, gmailQ: old && old.gmailQ, source: (old && old.source) || (opts && opts.source) || '', email: old && old.email });
     return ms;
   }
   function startFollow(name, url, now, extra) {
@@ -1128,8 +1128,10 @@
       var hm = /youtube\.com\/(@[^\s\/?#]+)/i.exec(String(m.url || ''));
       if (hm) { try { m.name = decodeURIComponent(hm[1]); } catch (e) { m.name = hm[1]; } }
     }
-    if (m.kind === 'done') markReached(m.name, m.url, ts, { note: m.note });
-    else if (m.kind === 'todo') addTodo(m.name, m.url, ts, m.note);
+    var srcName = String(m.source || '').trim().slice(0, 40);
+    if (srcName && S.outreach.sources.indexOf(srcName) < 0) S.outreach.sources.push(srcName);   // a new source typed in the pill joins your list
+    if (m.kind === 'done') markReached(m.name, m.url, ts, { note: m.note, source: srcName });
+    else if (m.kind === 'todo') addTodo(m.name, m.url, ts, m.note, { source: srcName });
     else return false;
     if (m.pic) { var pm = {}; picKeys(m.name, m.url).forEach(function (k) { pm[k] = m.pic; }); setPics(pm); }
     seen.push(m.id); S.outreach.seen = seen.slice(-300); save(); return true;

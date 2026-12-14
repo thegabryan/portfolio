@@ -73,6 +73,10 @@
       <label class="sel">Max revisits <input id="fuMax" type="number" min="0" max="99" inputmode="numeric" style="width:70px"> <span class="muted">0 = no limit</span></label>
       <button type="button" class="ghost" id="fuReset">Reset to defaults</button>
   </div>
+  <h3 class="fuh">🏷️ Lead sources</h3>
+  <p class="muted fuhint">Where your outreach leads come from (Hacker News, YouTube…). You pick one for each channel, also from the timer pill. Removing one does not change channels that already have it.</p>
+  <div class="srcl" id="srcList"></div>
+  <div class="srcadd"><input id="srcNew" type="text" maxlength="40" placeholder="Add a source" aria-label="New source"><button type="button" class="ghost" id="srcAdd">Add</button></div>
   <div class="rx" id="rangeExp"></div>
   <div class="drow"><button type="button" class="primary" id="setClose">Close</button></div>
 </dialog>
@@ -274,8 +278,20 @@
   }
   ['fuA', 'fuB', 'fuC', 'fuClose', 'fuRev', 'fuDays', 'fuLast', 'fuMax'].forEach(function (id) { $(id).addEventListener('change', saveFu); });
   $('fuReset').addEventListener('click', function () { TSA.setFollowCfg(TSA.fuDefault()); S = TSA.get(); paintFu(); lastLstHtml = ''; renderFollow(); });
+  /* lead sources */
+  function paintSrc() {
+    var l = TSA.pipeSources();
+    $('srcList').innerHTML = l.map(function (s) { return '<span class="emchip">' + esc(s) + (l.length > 1 ? ' <button type="button" class="emx" data-src-del="' + esc(s) + '" title="Remove this source" aria-label="Remove ' + esc(s) + '">✕</button>' : '') + '</span>'; }).join('');
+  }
+  $('srcList').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-src-del]'); if (!b) return;
+    TSA.pipeSetSources(TSA.pipeSources().filter(function (s) { return s !== b.dataset.srcDel; })); S = TSA.get(); paintSrc(); lastLstHtml = ''; renderFollow();
+  });
+  function addSrc() { var v = $('srcNew').value.trim(); if (!v) return; TSA.pipeSetSources(TSA.pipeSources().concat([v])); $('srcNew').value = ''; S = TSA.get(); paintSrc(); lastLstHtml = ''; renderFollow(); }
+  $('srcAdd').addEventListener('click', addSrc);
+  $('srcNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addSrc(); } });
   function renderAll() {
-    paintFu();
+    paintFu(); paintSrc();
     $('auto').checked = !!S.settings.autoRestart;
     var v = Math.round((S.settings.volume == null ? 0.5 : S.settings.volume) * 100);
     $('vol').value = v; $('volVal').textContent = v + '%';
