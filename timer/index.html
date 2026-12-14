@@ -739,6 +739,7 @@
           var passed = order.indexOf(g.g || g[0]) <= at;
           var un = TSA.undoOn(x, 'adv:' + g[0]); html += btn('ghost', passed && !un ? '' : 'adv:' + g[0], g[1], passed ? 'Already reached this stage (or beyond)' : g[2], passed && !un);
         });
+        html += btn('ghost', 'rx', '📥 They replied', 'They answered and you have not answered yet. Logs their reply (counted as a message received) and restarts the follow-up reminder from today.');
         html += btn('ghost', 'ex', '📥📤 They replied, I replied back', 'They answered and you answered back. Logs one exchange in this stage (counted in the stats) and restarts the follow-up reminder from today.');
         html += btn('ghost', 'mute', x.muteVids ? '🔕 New videos: off' : '🔔 New videos: on', x.muteVids ? 'New-video alerts are off for this creator. Click to turn them back on.' : 'You get alerts for this creator\'s new videos. Click to turn them off.');
         if (active || TSA.undoOn(x, 'ni') || TSA.undoOn(x, 'stop')) html += btn('ghost', 'ni', 'Not interested', 'They said no (or never will). Stops reminders and moves to Not interested.', !!x.ni) + btn('ghost', 'stop', 'Stop', 'Stop the reminders for this creator without marking a reply. Reopen brings them back.');
@@ -813,9 +814,10 @@
           '<div class="ytmorebar">' + '<button type="button" class="ghost' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Notes and videos">' + (ytOpen ? '▾' : '▸') + ' Notes' + (TSA.videosFor(x).length ? ' & videos' : '') + (nv ? ' · <b>' + nv + ' new</b>' : hasMore ? ' ·' : '') + '</button>' + '</div>' +
           (ytOpen ? '<div class="ytmore"><div class="ytemail"><span class="muted">✉️ Emails</span> ' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div>' + '<textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea><div id="linksVids"></div></div>' : '') + '</div>';
       }
-      var aiHtml = cs.some(function (c) { return c.kind === 'chat'; }) ? '' : '<div class="airow">' +
+      var aiHtml = '<div class="airow">' +
         [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
-      var keepNote = ln; $('linksBody').innerHTML = ytHtml + aiHtml + gmHtml + (cs.length ? cs.map(function (c) {
+      cs = cs.filter(function (c) { return c.kind === 'chat'; }).concat(cs.filter(function (c) { return c.kind !== 'chat'; }));   // AI chats first
+      var keepNote = ln; $('linksBody').innerHTML = aiHtml + ytHtml + gmHtml + (cs.length ? cs.map(function (c) {
         var ic = TSA.linkIcon(c), em = TSA.KIND_EMOJI[c.kind] || '🔗';
         if (linkEdit === c.url) return '<form class="lkedit linkrow" data-url="' + esc(c.url) + '"><label>Label<input id="lkTitle" type="text" maxlength="120" value="' + esc(c.title || '') + '"></label>' +
           '<label>Type<select id="lkKind">' + Object.keys(KIND_LABEL).map(function (k) { return '<option value="' + k + '"' + (k === (c.kind || 'other') ? ' selected' : '') + '>' + TSA.KIND_EMOJI[k] + ' ' + KIND_LABEL[k] + '</option>'; }).join('') + '</select></label>' +
@@ -889,11 +891,12 @@
         var msg = '';
         if (d.lkAct === 'reach') { askWhen(ent); return; }
         if (d.lkAct === 'todo-del') { TSA.removeTodo(ent.id); S = TSA.get(); lastLstHtml = ''; renderFollow(); $('linksDlg').close(); return; }
-        if (/^(done|ex|ni|stop|adv:[BCD])$/.test(d.lkAct) && TSA.undoOn(ent, d.lkAct)) { TSA.undoApply(ent.id, d.lkAct); upd(); $('lkMsg').textContent = 'Undone ↩'; return; }
-        if (/^(done|ex|ni|stop|adv:[BCD])$/.test(d.lkAct)) TSA.undoPush(ent.id, d.lkAct);
+        if (/^(done|ex|rx|ni|stop|adv:[BCD])$/.test(d.lkAct) && TSA.undoOn(ent, d.lkAct)) { TSA.undoApply(ent.id, d.lkAct); upd(); $('lkMsg').textContent = 'Undone ↩'; return; }
+        if (/^(done|ex|rx|ni|stop|adv:[BCD])$/.test(d.lkAct)) TSA.undoPush(ent.id, d.lkAct);
         if (d.lkAct === 'done') { TSA.followDone(ent.id); msg = 'Follow-up logged ✓ (click again to undo)'; }
         else if (/^adv:/.test(d.lkAct)) { var tg = d.lkAct.slice(4), g = 0; while (g++ < 4) { var cur = TSA.followList().filter(function (y) { return y.id === ent.id; })[0]; if (!cur || cur.stage === tg || cur.stage === 'D') break; TSA.pipeAdvance(ent.id); } msg = 'Moved to ' + TSA.STAGE_LABEL[tg] + ' ✓'; }
         else if (d.lkAct === 'ni') { TSA.pipeNotInterested(ent.id, true); msg = 'Marked not interested'; }
+        else if (d.lkAct === 'rx') { TSA.pipeExchange(ent.id, 0, true); msg = 'Their reply logged ✓ — next reminder restarted'; }
         else if (d.lkAct === 'ex') { TSA.pipeExchange(ent.id); msg = 'Exchange logged ✓ — next reminder restarted'; }
         else if (d.lkAct === 'mute') { TSA.setMuteVids(ent.id, !ent.muteVids); msg = ent.muteVids ? 'New-video alerts off' : 'New-video alerts on'; }
         else if (d.lkAct === 'stop') { TSA.followStop(ent.id, 'stopped'); msg = 'Stopped'; }
