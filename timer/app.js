@@ -634,6 +634,7 @@
     if (!Array.isArray(f.ex)) f.ex = [];
     if (f.source === undefined) f.source = guessSource(f.url);
     if (f.email === undefined) f.email = '';
+    else if (f.email) f.email = emailsOf(f).join(', ');   // drops duplicate emails
     f.ni = !!f.ni;
     if (f.ext === undefined && f.stage === 'A' && f.status === 'done' && f.log.length >= 3) f.ext = false;   // finished before the closing message / revisits existed: stays finished
     pipeFix(f);
@@ -743,17 +744,17 @@
     pipeFix(f); save(); return true;
   }
   /* "They replied, I replied back": one exchange, stamped with the stage and the follow-up count at that moment. Restarts the reminder. */
-  function pipeExchange(id, now) {
+  function pipeExchange(id, now, theirsOnly) {   // theirsOnly: they replied and I have not answered (counts as a message received only)
     var f = pipeFind(id); if (!f) return false;
     if (!Array.isArray(f.ex)) f.ex = [];
-    f.ex.push({ t: now || Date.now(), s: f.stage, n: stageLog(f, f.stage).length });
+    var e = { t: now || Date.now(), s: f.stage, n: stageLog(f, f.stage).length }; if (theirsOnly) e.o = 1; f.ex.push(e);
     pipeFix(f); save(); return true;
   }
   /* messages: sent = first outreach + follow-ups + my replies; got = their replies (reaching Replied counts as the first) */
   function msgCounts(f) {
     var ex = (f && f.ex) || [], fu = ((f && f.log) || []).length + ((f && f.logB) || []).length + ((f && f.logC) || []).length;
     var first = f && f.at && f.at.B ? 1 : 0;
-    return { sent: 1 + fu + ex.length, got: first + ex.length };
+    return { sent: 1 + fu + ex.filter(function (e) { return !e.o; }).length, got: first + ex.length };
   }
   /* Undo for the Info popup buttons: the lead is saved just before an action; clicking the same (lit) button again puts it back.
      Kept per lead for an hour, newest last. Restoring one also drops the actions made after it. */
