@@ -706,3 +706,7 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .setdlg .fuh { margin: 14px 0 2px; font-size: 14px; }
 .setdlg .fuhint { margin: 0 0 8px; font-size: 12px; }
 .setdlg .fugrid input[type=text] { width: 150px; }
+.linksdlg .ytmorebar { display: flex; gap: 6px; flex-wrap: wrap; }
+.linksdlg .ytmorebar .detb { padding: 2px 8px; font-size: 12px; margin: 0; }
+.linksdlg .ytmore { padding-bottom: 6px; }
+.linksdlg #linksVids { padding: 0 0 8px; }
