@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.7
+// @version      2.8
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -46,14 +46,13 @@
   const PROMPT_SECONDS = 5;   // how long the "switch timer?" question stays on screen
   const TIMER_URL = 'https://gabryan.com/timer/';
   const STALE_MS = 45000;            // the timer page stops a timer 30 s after it was last seen (Sleep keeps running)
-  const SNOOZE_MS = 30 * 60 * 1000;  // after "Not now" the same site does not ask again for this long
   // --------------------------------------------------------------------
 
   const P = 'focus-timer-capsule:';
   const K = {
     state: P + 'state:v1', sent: P + 'sent:v1', outbox: P + 'outbox:v1', pos: P + 'pos:v1',
     sites: P + 'sites:v1', sitesAt: P + 'sites-at:v1', snooze: P + 'snooze:v1', cmd: P + 'cmd:v1',
-    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', stats: P + 'stats:v1'
+    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1'
   };
   const META = {
     work: ['💼', 'Work'], paused: ['⏸️', 'Paused'], workflow: ['🛠️', 'Workflow'],
@@ -133,6 +132,8 @@
       const list = [];
       for (const t of (Array.isArray(o.todo) ? o.todo : [])) list.push({ id: t.id, name: String(t.name || t.url || 'creator').slice(0, 60), kind: 'todo', url: String(t.url || '').slice(0, 300), note: String(t.note || '').slice(0, 300), pic: pf(t), chats: cut(t.chats) });
       for (const f of (Array.isArray(o.follow) ? o.follow : [])) list.push({ id: f.id, name: String(f.name || f.url || 'creator').slice(0, 60), kind: 'follow', status: String(f.status || ''), url: String(f.url || '').slice(0, 300), note: String(f.note || '').slice(0, 300), pic: pf(f), chats: cut(f.chats) });
+      const srcs = (Array.isArray(o.sources) ? o.sources : []).map(x => String(x).slice(0, 40)).filter(Boolean);
+      if (JSON.stringify(srcs) !== JSON.stringify(get(K.srcs, []))) set(K.srcs, srcs);
       const sig = JSON.stringify(list);
       if (sig !== get(K.chans + ':sig', '')) { set(K.chans, list); set(K.chans + ':sig', sig); }
     };
@@ -150,6 +151,21 @@
       set(K.chatq, (Array.isArray(get(K.chatq, [])) ? get(K.chatq, []) : []).filter(q => q && q.qid !== m.qid));
     });
     setInterval(deliverChats, 2000);
+    // channels added from the pill ("Add this page as a channel"): sent to the page as a lead (to reach out / outreached) with their source
+    const addPosted = {};
+    const deliverAdds = () => {
+      for (const q of (Array.isArray(get(K.addq, [])) ? get(K.addq, []) : [])) {
+        if (!q || !q.id || Date.now() - (addPosted[q.id] || 0) < 3000) continue;
+        addPosted[q.id] = Date.now();
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'lead', id: q.id, kind: q.kind, name: q.name, url: q.url, source: q.source, ts: q.ts }, location.origin);
+      }
+    };
+    window.addEventListener('message', e => {
+      const m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'page' || m.type !== 'lead-ok') return;
+      set(K.addq, (Array.isArray(get(K.addq, [])) ? get(K.addq, []) : []).filter(q => q && q.id !== m.id));
+    });
+    setInterval(deliverAdds, 2000);
     // today's numbers per timer (for the switcher popup of the capsule on other pages)
     let lastStatsSig = '';
     const publishStats = data => {
@@ -345,6 +361,11 @@
         .chatb .nm { display:none; } :host(:hover) .chatb .nm { display:inline; } :host(:hover) .chatb { max-width:220px; }
         .face.ring .chatb { display:none; }
         #chats { width:430px; max-width:calc(100vw - 24px); }
+        .addbar { margin:0 0 8px; } .addbar > button { all:unset; cursor:pointer; padding:4px 10px; border-radius:8px; border:1px solid #ccc; background:#f6f6f6; font-size:12px; font-weight:600; } .addbar > button:hover { background:#eaeaea; }
+        .addform { margin:8px 0 0; padding:8px; border:1px solid #e0e0e0; border-radius:10px; display:grid; gap:6px; }
+        .addform input, .addform select { box-sizing:border-box; width:100%; padding:5px 8px; border:1px solid #ccc; border-radius:7px; font:inherit; font-size:12px; background:#fff; color:#222; }
+        .addform .ab { display:flex; gap:6px; flex-wrap:wrap; } .addform .ab button { all:unset; cursor:pointer; padding:5px 10px; border-radius:8px; border:1px solid #ccc; background:#f6f6f6; font-size:12px; }
+        .addform .ab button.go { background:#2f6df6; color:#fff; border-color:#2f6df6; } .addform .ok { color:#1d6b35; font-size:12px; }
         .tabs { display:flex; gap:5px; margin:0 0 8px; flex-wrap:wrap; }
         .tabs button.sel { background:#2f6df6; color:#fff; border-color:#2f6df6; }
         .clist { max-height:min(55vh,380px); overflow:auto; margin:0 -4px; padding:0 4px; }
@@ -484,7 +505,6 @@
     // ---------- drawing ----------
     const site = siteKey();
     const isWA = location.hostname === 'web.whatsapp.com';   // (defined before the first draw)
-    let promptShown = false;
     const draw = () => {
       const s = freshState();
       const sites = readMap(K.sites);
@@ -594,7 +614,7 @@
       for (const c of list) if (c.id === ch.id) c.chats = op === 'remove' ? (c.chats || []).filter(u => norm(u) !== norm(here)) : [...(c.chats || []), here];
       set(K.chans, list);
     };
-    let chatFilter = '', chatTab = '';
+    let chatFilter = '', chatTab = '', addOpen = false, addMsg = '', draft = null;
     const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
     const buildChats = () => {
@@ -602,7 +622,15 @@
       const tabs = [['todo', 'To reach out', c => c.kind === 'todo'], ['follow', 'Follow-ups', c => c.kind === 'follow' && c.status === 'active'], ['done', 'Finished', c => c.kind === 'follow' && c.status !== 'active']];
       if (!chatTab) chatTab = (lk[0] && (tabs.find(t => t[2](lk[0])) || [])[0]) || 'todo';
       const cur = tabs.find(t => t[0] === chatTab) || tabs[0];
-      let h = `<h4>📁 Add this page to a channel's file</h4><div class="small">${esc(pageTitle().slice(0, 70))}</div>${isWA && !waName() ? '<div class="small">Open a chat first, then add it.</div>' : ''}`;
+      const srcList = Array.isArray(get(K.srcs, [])) ? get(K.srcs, []) : [], lastSrc = get(K.lastsrc, '');
+      if (addOpen && !draft) draft = { name: pageTitle().slice(0, 120), url: pageUrl().slice(0, 300), src: srcList.includes(lastSrc) ? lastSrc : (srcList[0] || ''), newSrc: '' };
+      let h = `<h4>📁 Add this page to a channel's file</h4><div class="small">${esc(pageTitle().slice(0, 70))}</div>`;
+      h += `<div class="addbar"><button data-addtoggle>${addOpen ? '▾' : '➕'} Add this page as a channel</button>${addMsg ? ` <span class="ok">${esc(addMsg)}</span>` : ''}` + (addOpen
+        ? `<div class="addform"><input type="text" data-d="name" maxlength="120" placeholder="Name" value="${esc(draft.name)}"><input type="text" data-d="url" maxlength="300" placeholder="Link" value="${esc(draft.url)}">` +
+          `<select data-d="src">${srcList.map(s => `<option value="${esc(s)}"${s === draft.src ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` +
+          `<input type="text" data-d="newSrc" maxlength="40" placeholder="or a new source (adds it to your list)" value="${esc(draft.newSrc)}">` +
+          `<div class="ab"><button class="go" data-add="todo">To reach out</button><button data-add="done" title="Counts +1 outreach today and starts the follow-ups">Outreached ✓</button></div></div>` : '') + '</div>';
+      h += `${isWA && !waName() ? '<div class="small">Open a chat first, then add it.</div>' : ''}`;
       if (!list.length) h += '<div class="small">No channels yet. Add them in your timer\'s Outreach lists (or from YouTube).</div>';
       else {
         h += '<div class="tabs">' + tabs.map(t => `<button data-tab="${t[0]}"${t[0] === cur[0] ? ' class="sel"' : ''}>${t[1]} (${list.filter(t[2]).length})</button>`).join('') + '</div>';
@@ -621,6 +649,10 @@
       }
       setHTML(chatsEl, h);
       for (const im of chatsEl.querySelectorAll('img')) im.addEventListener('error', () => im.remove());
+      for (const el of chatsEl.querySelectorAll('[data-d]')) {
+        if (el.localName === 'input') for (const ev of ['keydown', 'keyup', 'keypress']) el.addEventListener(ev, e => e.stopPropagation());
+        el.addEventListener(el.localName === 'select' ? 'change' : 'input', () => { if (draft) draft[el.dataset.d] = el.value; });
+      }
       const inp = chatsEl.querySelector('[data-q]');
       if (inp) { inp.value = chatFilter; for (const ev of ['keydown', 'keyup', 'keypress']) inp.addEventListener(ev, e => e.stopPropagation()); inp.addEventListener('input', () => { chatFilter = inp.value; const p = inp.selectionStart; buildChats(); const n = chatsEl.querySelector('[data-q]'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (x) { /* ignore */ } } }); }
     };
@@ -634,6 +666,16 @@
     chatsEl.addEventListener('click', e => {
       const t = e.target.closest('button'); if (!t) return;
       const list = channels();
+      if (t.hasAttribute('data-addtoggle')) { addOpen = !addOpen; addMsg = ''; if (!addOpen) draft = null; buildChats(); layoutPops(); return; }
+      if (t.dataset.add && draft) {
+        const name = draft.name.trim(), url = draft.url.trim(), src = (draft.newSrc.trim() || draft.src || '').slice(0, 40);
+        if (!name && !url) return;
+        const q = Array.isArray(get(K.addq, [])) ? get(K.addq, []) : [];
+        q.push({ id: `pill-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind: t.dataset.add, name, url, source: src, ts: Date.now() });
+        set(K.addq, q.slice(-30)); if (src) set(K.lastsrc, src);
+        addMsg = t.dataset.add === 'done' ? 'Sent as outreached ✓' : 'Added to To reach out ✓'; addOpen = false; draft = null;
+        buildChats(); layoutPops(); return;
+      }
       if (t.dataset.tab) { chatTab = t.dataset.tab; buildChats(); return; }
       if (t.dataset.link) {
         const ch = list.find(c => c.id === t.dataset.link); if (!ch) return;
@@ -687,14 +729,11 @@
       }, 3000);
     };
     const maybePrompt = () => {
-      if (promptShown) return;
+      if (promptEl.classList.contains('show')) return;
       const act = readMap(K.sites)[site];
       if (!act || !META[act]) return;
       const s = freshState();
       if (s && s.act === act) return;
-      const snoozed = readMap(K.snooze)[site];
-      if (snoozed && Date.now() - snoozed < SNOOZE_MS) return;
-      promptShown = true;
       setHTML(promptEl, `<h4>Switch to ${META[act][0]} ${META[act][1]} now?</h4><div class="row"><button class="go" data-go>Switch</button><button data-later>Not now</button></div>`);
       promptEl.classList.add('show'); layoutPops();
       setTimeout(() => promptEl.classList.remove('show'), PROMPT_SECONDS * 1000);   // disappears by itself (no snooze)
@@ -703,10 +742,14 @@
       const t = e.target.closest('button'); if (!t) return;
       const act = readMap(K.sites)[site];
       if (t.hasAttribute('data-go') && act) switchTo(act);
-      if (t.hasAttribute('data-later')) { const sn = readMap(K.snooze); sn[site] = Date.now(); set(K.snooze, sn); }
       promptEl.classList.remove('show');
     });
-    setTimeout(maybePrompt, 1800);   // once per page load, after the timer state has been read
+    setTimeout(maybePrompt, 1800);   // when the page opens, after the timer state has been read
+    // and every time you come back to this tab or window
+    let lastEnter = 0;
+    const entered = () => { if (document.visibilityState === 'hidden' || Date.now() - lastEnter < 1500) return; lastEnter = Date.now(); setTimeout(maybePrompt, 400); };
+    document.addEventListener('visibilitychange', entered);
+    window.addEventListener('focus', entered);
   }
 
   if (isTimerSite) startTimerPage();
