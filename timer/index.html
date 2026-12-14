@@ -601,7 +601,7 @@
     $('lstDlg').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) { if (e.target === $('lstDlg')) $('lstDlg').close(); return; }
       var d = t.dataset;
-      if (d.vids) { openLinks(d.vids, true); return; }
+      if (d.vids) { openLinks(d.vids, 'vids'); return; }
       if (d.vidsSeen) { TSA.feedSeenNow(d.vidsSeen); S = TSA.get(); lastLstHtml = ''; renderFollow(); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); return; }
       if (d.links) { openLinks(d.links); return; }
       if (d.rmore) { rowOpen[d.rmore] = !rowOpen[d.rmore]; lastLstHtml = ''; paintLists(); return; }
@@ -791,7 +791,8 @@
       var nv = TSA.newVideos(x).length, all = TSA.videosFor(x).length, seen = Math.max(0, all - nv);
       var row = function (k, v) { return '<div class="dk">' + k + '</div><div class="dv">' + v + '</div>'; };
       var detOpen = false; try { detOpen = localStorage.getItem('tsa2_detopen') === '1'; } catch (e) { /* closed */ }
-      var summary = '<button type="button" class="ghost detb" data-det aria-expanded="' + detOpen + '">' + (detOpen ? '▾' : '▸') + ' Details</button><span class="muted detsum">' + (f ? TSA.STAGE_LABEL[f.stage] : 'To reach out') + ' · 🎬 ' + nv + ' new</span>';
+      var exch = f && f.ex ? f.ex.filter(function (e) { return !e.o; }).length : 0;
+      var summary = '<button type="button" class="ghost detb" data-det aria-expanded="' + detOpen + '">' + (detOpen ? '▾' : '▸') + ' Details</button><span class="muted detsum">' + (f ? TSA.STAGE_LABEL[f.stage] : 'To reach out') + ' · 📤 ' + mc.sent + ' sent · 📥 ' + mc.got + ' received · 🔁 ' + exch + ' exchanges</span>';
       var grid = row('Stage', stage + (state ? ' · ' + state : '')) +
         row('Messages', f ? '📤 ' + mc.sent + ' sent · 📥 ' + mc.got + ' received · 🔁 ' + exn + ' exchange' + (exn === 1 ? '' : 's') : dash) +
         row('Dates', 'Reached out <b>' + (f ? day(f.started) : '—') + '</b> · Last message <b>' + day(last) + '</b> · Next <b>' + (f && f.status === 'active' && !f.ni ? day(f.due) : '—') + '</b>') +
@@ -808,9 +809,7 @@
         return '<div class="vrow' + (isNew ? ' new' : '') + '"><a class="vthumb" data-vid="' + v.id + '" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></a>' +
           '<div class="vmain"><a data-vid="' + v.id + '" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener"><b>' + (isNew ? '<span class="vdot" title="New"></span>' : '') + esc(v.title || v.id) + '</b></a><div class="muted">' + vAgo(v.published) + '</div></div></div>';
       };
-      box.innerHTML = '<div class="vidsec' + (nv.length ? ' hasnew' : '') + '"><button type="button" class="vidhead" data-vids-toggle="1" aria-expanded="' + vidsOpen + '"><span>' + (vidsOpen ? '▾' : '▸') + '</span> 🎬 ' + (nv.length ? '<b>New videos (' + nv.length + ')</b>' : 'Latest videos') + '</button>' +
-        (vidsOpen ? '<div class="vidlist">' + nv.map(function (v) { return vrow(v, true); }).join('') + old.map(function (v) { return vrow(v, false); }).join('') +
-          '</div>' : '') + '</div>';
+      box.innerHTML = vidsOpen ? '<div class="vidlist">' + nv.map(function (v) { return vrow(v, true); }).join('') + old.map(function (v) { return vrow(v, false); }).join('') + '</div>' : '';
     }
     function paintLinks() {
       var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0];
@@ -840,8 +839,9 @@
         ytHtml = '<div class="ytcard"><div class="linkrow gmrow ytrow" data-virtual="1"><span class="av ytav" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span>' +
           '<div class="lkmain"><b>' + esc(x.name || x.url || 'Creator') + '</b>' + (hasUrl ? '<div class="muted ytpre">' + favImg(isYt ? 'youtube.com' : hostOf(x.url)) + ' ' + esc(String(x.url).replace(/^https?:\/\/(www\.)?/i, '')) + '</div>' : '') + '</div>' +
           '<div class="lbtns">' + (hasUrl ? '<a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (isYt ? 'Open ↗' : 'Open ↗') + '</a><button type="button" class="ghost" data-yt-copy="1" title="Copy the channel link">Copy</button>' : '') + '</div></div>' +
-          '<div class="ytmorebar">' + '<button type="button" class="ghost' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Notes and videos">' + (ytOpen ? '▾' : '▸') + ' Notes' + (TSA.videosFor(x).length ? ' & videos' : '') + (nv ? ' · <b>' + nv + ' new</b>' : hasMore ? ' ·' : '') + '</button>' + '</div>' +
-          (ytOpen ? '<div class="ytmore"><div class="ytemail"><span class="muted">✉️ Emails</span> ' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div>' + '<textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea><div id="linksVids"></div></div>' : '') + '</div>';
+          '<div class="ytmorebar"><button type="button" class="ghost detb' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Emails and notes about this creator">' + (ytOpen ? '▾' : '▸') + ' Notes &amp; emails</button>' +
+          (TSA.videosFor(x).length ? '<button type="button" class="ghost detb' + (vidsOpen ? ' on' : '') + '" data-vids-toggle="1" aria-expanded="' + vidsOpen + '" title="Latest videos of this creator">' + (vidsOpen ? '▾' : '▸') + ' Videos' + (nv ? ' · <b>' + nv + ' new</b>' : '') + '</button>' : '') + '</div>' +
+          (ytOpen ? '<div class="ytmore"><div class="ytemail"><span class="muted">✉️ Emails</span> ' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div>' + '<textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea></div>' : '') + '<div id="linksVids"></div></div>';
       }
       var aiHtml = '<div class="airow">' +
         [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
@@ -862,21 +862,21 @@
       if (keepNote && $('lkLeadNote')) { var lt = $('lkLeadNote'); lt.value = keepNote.v; lt.focus(); try { lt.setSelectionRange(keepNote.a, keepNote.b); } catch (e) {} }
       paintVids(x);
     }
-    function openLinks(id, expand) { linksFor = id; linkEdit = ''; vidsOpen = !!expand; ytOpen = !!expand; $('lkMsg').textContent = ''; paintLinks(); if (!$('linksDlg').open) $('linksDlg').showModal(); }
+    function openLinks(id, expand) { linksFor = id; linkEdit = ''; vidsOpen = expand === 'vids'; ytOpen = expand === 'notes'; $('lkMsg').textContent = ''; paintLinks(); if (!$('linksDlg').open) $('linksDlg').showModal(); }
     var em = /#edit=([\w-]+)/.exec(location.hash);   // the ✏️ button of the Outreach page
     if (em) { openEdit(em[1]); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
     var lm = /[?&]links=([^&]+)/.exec(location.search);   // the 📁 Links button of the YouTube pill
     if (lm) {
       var lk = lm[1]; try { lk = decodeURIComponent(lk); } catch (e) {}
       var lid = TSA.entryIdByKeys([lk]);
-      if (lid) openLinks(lid, /[?&]vids=1/.test(location.search)); else showNotice('That creator is not in your lists yet.');
+      if (lid) openLinks(lid, /[?&]vids=1/.test(location.search) ? 'vids' : ''); else showNotice('That creator is not in your lists yet.');
       try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
     }
     $('linksBody').addEventListener('click', function (e) {
       if (e.target.closest('[data-yt-more]')) { ytOpen = !ytOpen; paintLinks(); return; }
       var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!x) return;
       var t = e.target.closest('button');
-      if (t && t.dataset.vidsToggle) { vidsOpen = !vidsOpen; paintVids(x); return; }
+      if (t && t.dataset.vidsToggle) { vidsOpen = !vidsOpen; paintLinks(); return; }
     });
     $('lkDetails').addEventListener('click', function (e) {
       if (e.target.closest('[data-det]')) { try { localStorage.setItem('tsa2_detopen', localStorage.getItem('tsa2_detopen') === '1' ? '0' : '1'); } catch (er) { /* ignore */ } if (linksFor) paintLinks(); return; }
@@ -884,7 +884,7 @@
       if (!linksFor) return; TSA.feedSeenNow(linksFor); S = TSA.get(); lastLstHtml = ''; renderFollow(); paintLinks();
       window.dispatchEvent(new CustomEvent('tsa-videos-changed'));
     });
-    window.addEventListener('tsa-open-links', function (e) { if (e.detail && e.detail.id) openLinks(e.detail.id, true); });
+    window.addEventListener('tsa-open-links', function (e) { if (e.detail && e.detail.id) openLinks(e.detail.id, 'notes'); });
     window.addEventListener('tsa-videos-changed', function () { S = TSA.get(); lastLstHtml = ''; renderFollow(); if ($('linksDlg').open) paintLinks(); });
     var vidClick = function (e) {   // opening a video marks just that video as seen (the link still opens normally)
       var a = e.target.closest('a[data-vid]'); if (!a) return;
