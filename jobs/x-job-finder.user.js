@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         X Job Finder
 // @namespace    local.x-job-finder
-// @version      1.2
-// @description  On X search, labels video editing jobs and collapses noise by itself as posts load ("Check this page" re-runs it); saves jobs to gabryan.com/jobs and the Focus Timer "To reach out" list.
+// @version      1.4
+// @description  On X search, labels video editing jobs and collapses noise by itself as posts load (small status chip at the bottom shows it is running); saves jobs to gabryan.com/jobs and the Focus Timer "To reach out" list.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://gabryan.com/jobs*
@@ -72,7 +72,7 @@
     return { job, niches, reasons, rates };
   }
 
-  if (typeof module !== 'undefined') { module.exports = { classify, parseRates, DEFAULTS }; return; }
+  if (typeof globalThis.__XJF_TEST__ === 'object') { globalThis.__XJF_TEST__.exports = { classify, parseRates, DEFAULTS }; return; }   // used only by my tests
 
   // ---- shared storage ----
   const get = (k, d) => GM_getValue('xjf:' + k, d);
@@ -136,9 +136,10 @@
   }
 
   function handle(article) {
-    const time = article.querySelector('a[href*="/status/"] time'), body = article.querySelector('[data-testid="tweetText"]');
-    const link = time && time.closest('a');
-    if (!link || !body) return;
+    const link = [...article.querySelectorAll('a[href*="/status/"]')].find(a => a.querySelector('time') && /^\/[^/]+\/status\/\d+/.test(a.getAttribute('href') || ''));
+    const time = link && link.querySelector('time');
+    const body = article.querySelector('[data-testid="tweetText"]') || article.querySelector('div[lang]');   // 2nd choice if X renames the first
+    if (!link || !time || !body) return;
     const m = /^\/([^/]+)\/status\/(\d+)/.exec(link.getAttribute('href'));
     if (!m) return;
     const [, who, id] = m, c = cfg();
@@ -149,7 +150,7 @@
 
     const text = body.innerText, age = (Date.now() - Date.parse(time.dateTime)) / 864e5;
     const r = classify(text, age, c);
-    const bar = el('div', ''); bar.className = 'xjf-bar';
+    const bar = el('div', ''); bar.className = 'xjf-bar' + (!r.reasons.length && r.job ? ' xjf-job' : '');
     if (r.reasons.length) {
       article.dataset.xjfHide = '1';
       const b = el('button', article.dataset.xjfOpen ? 'Hide' : 'Show');
@@ -177,29 +178,37 @@
   }
 
   const run = () => {
-    let n = 0;
-    document.querySelectorAll('article[data-testid="tweet"]').forEach(a => { try { handle(a); n++; } catch (e) { console.warn('X Job Finder', e); } });
-    return n;
+    const arts = document.querySelectorAll('article[data-testid="tweet"], article[role="article"]');
+    arts.forEach(a => { try { handle(a); } catch (e) { console.warn('X Job Finder', e); } });
+    status(arts.length);
   };
-  const check = el('button', 'Check this page');
-  check.style.cssText = 'position:fixed;right:16px;bottom:90px;z-index:2147483647;cursor:pointer;border:0;border-radius:99px;padding:10px 16px;background:#2f6fed;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 2px 10px #0006';
-  check.title = 'Labels every post on screen again';
-  check.addEventListener('click', e => {
-    e.stopPropagation(); e.preventDefault();
-    document.querySelectorAll('.xjf-bar').forEach(b => b.remove());   // force a fresh pass
-    const n = run();
-    check.textContent = n ? `Checked ${n} post${n > 1 ? 's' : ''}` : 'No posts on screen yet';
-    setTimeout(() => { check.textContent = 'Check this page'; }, 2500);
-  }, true);
-  (document.body || document.documentElement).appendChild(check);
+  // small status chip (not clickable): shows the script is alive and whether it can read the posts
+  const chip = el('div', '');
+  chip.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;font:600 12px system-ui,sans-serif;padding:4px 12px;border-radius:99px;color:#fff;background:#000c;border:1px solid #fff3;opacity:.8;display:none';
+  (document.body || document.documentElement).appendChild(chip);
+  let emptySince = 0;
+  const status = n => {
+    const onSearch = location.pathname === '/search';
+    chip.style.display = onSearch ? 'block' : 'none';
+    if (!onSearch) { emptySince = 0; return; }
+    const read = document.querySelectorAll('article > .xjf-bar').length, jobs = document.querySelectorAll('article > .xjf-job').length,
+      hid = document.querySelectorAll('article[data-xjf-hide]').length;
+    if (!n) { emptySince = emptySince || Date.now(); chip.textContent = 'XJ · waiting for posts'; chip.style.background = Date.now() - emptySince > 8000 ? '#b45309e6' : '#000c'; if (Date.now() - emptySince > 8000) chip.textContent = 'XJ · no posts found on this page'; return; }
+    emptySince = 0;
+    if (!read) { chip.textContent = `XJ · ${n} posts on screen but unreadable (X may have changed)`; chip.style.background = '#b91c1ce6'; return; }
+    chip.style.background = '#000c'; chip.textContent = `XJ · ${read}/${n} read · ${jobs} jobs · ${hid} hidden`;
+  };
+  // label posts as X renders them (and again if X re-draws one). X changes the page nonstop,
+  // so don't wait for it to go quiet: run 0.5 s after the first change.
+  let pending = 0;
+  new MutationObserver(() => {
+    if (pending || location.pathname !== '/search') return;
+    pending = setTimeout(() => { pending = 0; run(); }, 500);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(() => { if (location.pathname === '/search') run(); else status(0); }, 2000);   // safety net if the observer misses a change
+  run();
 
-  // label posts as X renders them (and again if X re-draws one): short pause after each burst of changes
-  let pause = 0;
-  new MutationObserver(() => { if (location.pathname !== '/search') return; clearTimeout(pause); pause = setTimeout(run, 700); })
-    .observe(document.body, { childList: true, subtree: true });
-  setTimeout(run, 1500);
-
-  // shows/hides the button and tells the jobs page that a search tab is open
+  // tells the jobs page that a search tab is open
   const tab = Math.random().toString(36).slice(2);
   const beat = open => {
     const tabs = Object.fromEntries(Object.entries(get('tabs', {})).filter(([k, at]) => k !== tab && Date.now() - at < 90000));
@@ -209,8 +218,6 @@
   let was = false;
   const tick = () => {
     const on = location.pathname === '/search';
-    check.hidden = !on;
-    check.style.display = on ? '' : 'none';
     if (on || was) beat(on);
     was = on;
   };
