@@ -713,3 +713,14 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .setdlg .srcl { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .setdlg .srcadd { display: flex; gap: 6px; }
 .setdlg .srcadd input { flex: 1; max-width: 220px; }
+
+.lstdlg .lstfilters { gap: 4px; margin: 0 0 6px; }
+.lstdlg .lstfilters button { padding: 2px 9px; font-size: 12px; border-radius: 999px; }
+.lstdlg .lstfilters .tcount { font-style: normal; font-size: 11px; opacity: .75; margin-left: 3px; }
+.updbar { position: sticky; top: 0; z-index: 50; display: grid; gap: 2px; padding: 4px 12px; background: #fff3cd; color: #5c4400; font-size: 12px; border-bottom: 1px solid #e6cf7a; }
+@media (prefers-color-scheme: dark) { .updbar { background: #3d3210; color: #f3dd94; border-color: #6b5a1c; } }
+.updbar .ur, .scrl .ur { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.updbar button, .updbar a, .scrl button, .scrl a.ghost { padding: 1px 8px; font-size: 12px; border-radius: 6px; border: 1px solid currentColor; background: none; color: inherit; text-decoration: none; cursor: pointer; }
+.scrl { display: grid; gap: 6px; margin-bottom: 8px; font-size: 13px; }
+.scrl .ok { color: #1d6b35; }
+.scrl .bad { color: #b45309; font-weight: 600; }

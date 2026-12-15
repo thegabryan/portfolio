@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.10
+// @version      2.11
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -9,6 +9,9 @@
 // @match        https://www.gabryan.com/timer*
 // @run-at       document-idle
 // @noframes
+// @updateURL    https://gabryan.com/timer/youtube-outreach-popup.user.js
+// @downloadURL  https://gabryan.com/timer/youtube-outreach-popup.user.js
+// @grant        GM_info
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
@@ -106,6 +109,10 @@
         window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'lead', id: item.id, kind: item.kind, name: item.name, url: item.url, ts: item.ts, pic: item.pic || '', note: item.note || '' }, location.origin);
       }
     };
+    if (isTimerMain) {   // tells the timer page which version of this script is installed
+      const announce = () => { let v = ''; try { v = GM_info.script.version; } catch { /* ignore */ } window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'script-version', name: 'YouTube Outreach Popup', file: 'youtube-outreach-popup.user.js', version: v }, location.origin); };
+      announce(); setInterval(announce, 5000);
+    }
     window.addEventListener('message', event => {
       const msg = event.data;
       if (event.origin !== location.origin || !msg || msg.channel !== 'timer-bridge' || msg.from !== 'page' || msg.type !== 'lead-ok') return;

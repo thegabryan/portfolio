@@ -1,11 +1,14 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.8
+// @version      2.9
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
+// @updateURL    https://gabryan.com/timer/focus-timer-capsule.user.js
+// @downloadURL  https://gabryan.com/timer/focus-timer-capsule.user.js
+// @grant        GM_info
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
@@ -166,6 +169,9 @@
       set(K.addq, (Array.isArray(get(K.addq, [])) ? get(K.addq, []) : []).filter(q => q && q.id !== m.id));
     });
     setInterval(deliverAdds, 2000);
+    // tells the timer page which version of this script is installed (the page warns when the hosted copy is newer)
+    const announce = () => { let v = ''; try { v = GM_info.script.version; } catch { /* ignore */ } window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'script-version', name: 'Focus Timer Capsule', file: 'focus-timer-capsule.user.js', version: v }, location.origin); };
+    announce(); setInterval(announce, 5000);
     // today's numbers per timer (for the switcher popup of the capsule on other pages)
     let lastStatsSig = '';
     const publishStats = data => {

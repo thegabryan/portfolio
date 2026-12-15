@@ -39,6 +39,7 @@
   </div>
 </div>
 
+<div id="updBar" class="updbar" hidden></div>
 <dialog id="setDlg" class="lstdlg setdlg">
   <h2>⚙️ Settings</h2>
   <div class="setgrid">
@@ -77,6 +78,9 @@
   <p class="muted fuhint">Where your outreach leads come from (Hacker News, YouTube…). You pick one for each channel, also from the timer pill. Removing one does not change channels that already have it.</p>
   <div class="srcl" id="srcList"></div>
   <div class="srcadd"><input id="srcNew" type="text" maxlength="40" placeholder="Add a source" aria-label="New source"><button type="button" class="ghost" id="srcAdd">Add</button></div>
+  <h3 class="fuh">🧩 Userscripts</h3>
+  <p class="muted fuhint">Versions of your Tampermonkey scripts compared with the ones hosted here. Open this page with the scripts on to see them.</p>
+  <div class="scrl" id="scrList"><span class="muted">No script has reported yet.</span></div>
   <div class="rx" id="rangeExp"></div>
   <div class="drow"><button type="button" class="primary" id="setClose">Close</button></div>
 </dialog>
@@ -97,6 +101,7 @@
   <h2>📋 Outreach lists</h2>
   <div id="lstWork" class="lstwork" hidden role="alert"><h4>Switch to 💼 Work now?</h4><div class="lwrow"><button type="button" class="go" data-go>Switch</button><button type="button" data-later>Not now</button></div></div>
   <input type="search" id="lstSearch" class="lstsearch" placeholder="🔍 Search everyone: name, link, email, notes, source, stage, saved links…" maxlength="120" autocomplete="off" aria-label="Search the outreach lists">
+  <div class="htabs lstfilters" id="lstFilters"></div>
   <div class="htabs lsttabs" id="lstTabs"></div>
   <div id="lstBody" class="lstbody"></div>
   <div class="drow"><span class="muted" id="feedMsg" style="margin-right:auto;align-self:center;font-size:12px"></span><button type="button" class="ghost" id="feedBtn" title="Look for new videos now (needs the Timer New Videos script)">🎬 Check videos</button><a id="clipBm" class="ghost chatlink" href="#" title="Drag this to your bookmarks bar. On any page, select text and click it to add the text to a channel's note.">📎 Outreach clip</a><button type="button" class="primary" id="lstClose">Close</button></div>
@@ -261,6 +266,52 @@
     renderFollow();
   }
 
+  /* userscript versions: each script tells the page its version; the page compares it with the hosted copy */
+  var scEsc = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var SCR = {}, SCR_KEY = 'tsa2_scripts', SCR_DIS = 'tsa2_scripts_dismiss';
+  try { SCR = JSON.parse(localStorage.getItem(SCR_KEY) || '{}') || {}; } catch (er) { SCR = {}; }
+  var scrDis = function () { try { return JSON.parse(localStorage.getItem(SCR_DIS) || '{}') || {}; } catch (er) { return {}; } };
+  var verCmp = function (a, b) { var x = String(a).split('.'), y = String(b).split('.'); for (var i = 0; i < Math.max(x.length, y.length); i++) { var d = (+x[i] || 0) - (+y[i] || 0); if (d) return d < 0 ? -1 : 1; } return 0; };
+  var scrOld = function (f) { var s = SCR[f]; return !!(s && s.have && s.repo && verCmp(s.repo, s.have) > 0); };
+  var scrUrl = function (f) { return new URL(f, location.href).href; };
+  function scrCheck(f) {
+    var s = SCR[f]; if (!s || Date.now() - (s.checked || 0) < 60000) return; s.checked = Date.now();
+    fetch(f + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var m = /@version\s+([\d.]+)/.exec(t || ''); if (m) { s.repo = m[1]; paintScripts(); }
+    }).catch(function () { /* offline: no warning */ });
+  }
+  function scrBtns(f, dismiss) {
+    var s = SCR[f];
+    return '<a class="ghost" href="' + scEsc(scrUrl(f)) + '" target="_blank" rel="noopener" title="Opens Tampermonkey\'s install / update page for this script">⬆️ Update</a>' +
+      '<button type="button" data-scr-copy="' + scEsc(f) + '" title="Copy the whole script to paste into Tampermonkey">Copy</button>' +
+      '<button type="button" data-scr-dl="' + scEsc(f) + '" title="Download the .user.js file">Download</button>' + (dismiss ? '<button type="button" data-scr-dis="' + scEsc(f) + '" data-v="' + scEsc(s.repo) + '" title="Hide this bar until the next version (Settings keeps showing it)">Dismiss</button>' : '');
+  }
+  function paintScripts() {
+    try { localStorage.setItem(SCR_KEY, JSON.stringify(SCR)); } catch (er) { /* ignore */ }
+    var fs = Object.keys(SCR), dis = scrDis(), bar = $('updBar');
+    var barRows = fs.filter(function (f) { return scrOld(f) && dis[f] !== SCR[f].repo; }).map(function (f) { var s = SCR[f];
+      return '<div class="ur">⚠️ <b>' + scEsc(s.name) + '</b> ' + scEsc(s.have) + ' → ' + scEsc(s.repo) + ' is out. ' + scrBtns(f, true) + '</div>'; });
+    bar.innerHTML = barRows.join(''); bar.hidden = !barRows.length;
+    var sl = $('scrList'); if (!sl) return;
+    sl.innerHTML = fs.length ? fs.map(function (f) { var s = SCR[f];
+      return '<div><div class="ur"><b>' + scEsc(s.name) + '</b> installed ' + scEsc(s.have || '?') + ' · latest ' + scEsc(s.repo || '…') + ' · ' + (scrOld(f) ? '<span class="bad">update needed</span>' : s.repo ? '<span class="ok">up to date ✓</span>' : 'checking…') + '</div>' + (scrOld(f) ? '<div class="ur">' + scrBtns(f, false) + '</div>' : '') + '</div>'; }).join('') : '<span class="muted">No script has reported yet.</span>';
+  }
+  window.addEventListener('message', function (e) {
+    var m = e.data; if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'script-version' || !m.file) return;
+    var f = String(m.file).replace(/[^\w.\-]/g, ''), s = SCR[f] || (SCR[f] = {});
+    s.name = String(m.name || f).slice(0, 60); s.have = String(m.version || '').slice(0, 20); paintScripts(); scrCheck(f);
+  });
+  setInterval(function () { Object.keys(SCR).forEach(scrCheck); }, 600000);
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-scr-copy],[data-scr-dl],[data-scr-dis]'); if (!b) return;
+    if (b.dataset.scrDis) { var d = scrDis(); d[b.dataset.scrDis] = b.dataset.v; try { localStorage.setItem(SCR_DIS, JSON.stringify(d)); } catch (er) { /* ignore */ } paintScripts(); return; }
+    var f = b.dataset.scrCopy || b.dataset.scrDl, copy = !!b.dataset.scrCopy, old = b.textContent;
+    fetch(f + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+      if (copy) return navigator.clipboard.writeText(t).then(function () { b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = old; }, 1800); });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); a.download = f; document.body.appendChild(a); a.click(); a.remove();
+    }).catch(function () { b.textContent = 'Failed'; setTimeout(function () { b.textContent = old; }, 1800); });
+  });
+  paintScripts();
   /* ---------- settings bar ---------- */
   /* follow-up settings */
   function paintFu() {
@@ -523,6 +574,7 @@
     return '<div class="lrow lrow2' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + '"><div class="lmain">' + leadHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div><div class="lrest">' + muted + '</div></div>';
   }
   var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
+  var FILTER_TABS = { 'new': 1, fav: 1 };   // shown in their own thin row above the process tabs
   var lstQ = '';
   var inTab = function (f, t) {
     if (t === 'ni') return !!f.ni;
@@ -558,10 +610,11 @@
     var now = Date.now(), html = '', fl = TSA.followList(), td = TSA.todoList(), q = lstQ.trim().toLowerCase();
     var cnt = { due: TSA.followDue(now).length, todo: td.length, 'new': TSA.newVideoEntries().length, fav: td.concat(fl).filter(function (x) { return x.fav; }).length };
     ['A', 'wait', 'B', 'C', 'D', 'ni'].forEach(function (t) { cnt[t] = fl.filter(function (f) { return inTab(f, t); }).length; });
-    var th = STAGE_TABS.map(function (t) {
+    var tabBtn = function (t) {
       return '<button type="button" class="ghost' + (!q && t[0] === lstTab ? ' on' : '') + (t[0] === 'due' && cnt.due ? ' hot' : '') + '" data-t="' + t[0] + '">' + t[1] + ' <i class="tcount">' + cnt[t[0]] + '</i></button>';
-    }).join('');
-    if (th !== lastTabsHtml) { $('lstTabs').innerHTML = th; lastTabsHtml = th; }
+    };
+    var th = STAGE_TABS.filter(function (t) { return !FILTER_TABS[t[0]]; }).map(tabBtn).join(''), fh = STAGE_TABS.filter(function (t) { return FILTER_TABS[t[0]]; }).map(tabBtn).join('');
+    if (th + '\u0001' + fh !== lastTabsHtml) { $('lstTabs').innerHTML = th; $('lstFilters').innerHTML = fh; lastTabsHtml = th + '\u0001' + fh; }
     if (q) {
       var terms = q.split(/\s+/), hit = function (x, k) { var h = searchText(x, k); return terms.every(function (w) { return h.indexOf(w) >= 0; }); };
       var res = td.filter(function (x) { return hit(x, 'todo'); }).map(function (x) { return todoRow(x); })
@@ -613,7 +666,8 @@
     $('lstSearch').addEventListener('keydown', function (e) { if (e.key === 'Escape' && this.value) { e.stopPropagation(); e.preventDefault(); this.value = ''; lstQ = ''; paintLists(); } });
     b.addEventListener('click', function () { open(); });
     $('lstClose').addEventListener('click', function () { $('lstDlg').close(); });
-    $('lstTabs').addEventListener('click', function (e) { var t = e.target.closest('button'); if (t) { lstTab = t.dataset.t; lstQ = ''; $('lstSearch').value = ''; paintLists(); } });
+    var pickTab = function (e) { var t = e.target.closest('button'); if (t) { lstTab = t.dataset.t; lstQ = ''; $('lstSearch').value = ''; paintLists(); } };
+    $('lstTabs').addEventListener('click', pickTab); $('lstFilters').addEventListener('click', pickTab);
     $('lstDlg').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) { if (e.target === $('lstDlg')) $('lstDlg').close(); return; }
       var d = t.dataset;
