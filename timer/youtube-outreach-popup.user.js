@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.11
+// @version      2.12
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -52,7 +52,7 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1' };
+  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
@@ -217,10 +217,33 @@
 
     const closePopup = () => { if (host) { host.remove(); host = null; } pillState = null; };
     // a popup host: keys typed inside must not reach YouTube's own shortcuts
+    // the pill and its popups can be dragged (from any spot that is not a button or a field, or from the ⠿ grip); the spot is remembered
+    const place = (h, x, y) => {
+      const w = h.offsetWidth || 120, hh = h.offsetHeight || 30;
+      h.style.right = 'auto'; h.style.left = Math.max(0, Math.min(innerWidth - Math.min(w, innerWidth), x)) + 'px'; h.style.top = Math.max(0, Math.min(innerHeight - Math.min(hh, innerHeight), y)) + 'px';
+    };
     const mkHost = () => {
       const h = document.createElement('div');
       h.setAttribute('style', 'all:initial;position:fixed;top:72px;right:16px;z-index:2147483647;');
       for (const t of ['keydown', 'keyup', 'keypress']) h.addEventListener(t, e => e.stopPropagation());
+      const sp = get(K.ypos, null);
+      if (sp && typeof sp.x === 'number') {   // right edge stays put when the pill gets wider
+        h.style.right = 'auto'; h.style.left = Math.max(0, Math.min(innerWidth - 60, sp.x)) + 'px'; h.style.top = Math.max(0, Math.min(innerHeight - 30, sp.y)) + 'px';
+      }
+      const attach = h.attachShadow;
+      h.attachShadow = function (o) {
+        const r = attach.call(this, o);
+        r.addEventListener('pointerdown', e => {
+          if (e.button !== 0 || e.target.closest('button,input,textarea,select,a,label')) return;
+          const b = h.getBoundingClientRect(), dx = e.clientX - b.left, dy = e.clientY - b.top; let moved = false;
+          const mv = ev => { moved = true; place(h, ev.clientX - dx, ev.clientY - dy); };
+          const up = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); if (moved) { const q = h.getBoundingClientRect(); set(K.ypos, { x: Math.round(q.left), y: Math.round(q.top) }); } };
+          addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); e.preventDefault();
+        });
+        r.addEventListener('mousedown', e => { if (!e.target.closest('input,textarea,select')) e.preventDefault(); });   // dragging keeps the page's text selected
+        r.addEventListener('dblclick', e => { if (e.target.closest('.grip')) { set(K.ypos, null); h.style.left = ''; h.style.right = '16px'; h.style.top = '72px'; } });
+        return r;
+      };
       return h;
     };
     // after any popup closes: back to the small pill (only for the channel the page is showing)
@@ -483,6 +506,8 @@
     const dropWatchPill = () => { if (wHost) { wHost.remove(); wHost = null; wFor = ''; } };
     function tickWatchPill() {
       const id = WATCH_ID(); if (!id) { dropWatchPill(); return; }
+      const live = String(window.getSelection ? window.getSelection() : '').trim();
+      if (!live) { dropWatchPill(); return; }   // outside the channel page the clip button only shows while something is selected
       const v = readVideo(id); if (!v || !readList(K.known).includes(v.key)) { dropWatchPill(); return; }
       if (wHost && wFor === v.key) return;
       dropWatchPill();
@@ -492,7 +517,8 @@
           * { box-sizing:border-box; font-family: Roboto,Arial,sans-serif; }
           .pill { display:flex; align-items:center; gap:4px; padding:4px 6px 4px 10px; border-radius:18px; background:#fff; color:#111; border:1px solid #ccc; box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:12px; white-space:nowrap; }
           button { all:unset; cursor:pointer; padding:4px 8px; border-radius:12px; font-size:12px; background:#f0f0f0; } button:hover { background:#e0e0e0; }
-        </style><div class="pill"><span class="nm"></span><button data-p="clip" title="Save the selection: emails and links go to Info, other text to the note">📎 Clip</button></div>`);
+          .grip { cursor:grab; color:#999; margin-right:2px; user-select:none; }
+        </style><div class="pill"><span class="grip" title="Drag to move (double-click to put it back)">⠿</span><span class="nm"></span><button data-p="clip" title="Save the selection: emails and links go to Info, other text to the note">📎 Clip</button></div>`);
       const nm = ((document.querySelector('ytd-watch-metadata #owner #text a, #owner ytd-channel-name a') || {}).textContent || '').trim();
       root.querySelector('.nm').textContent = nm ? nm.slice(0, 24) : '';
       root.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
@@ -652,9 +678,10 @@
           .st { margin-right:4px; } .chip { margin-right:6px; font-size:11px; font-weight:600; } .chip.bad { color:#b3261e; } .chip.ok { color:#1d6b35; } .chip.mu { color:#777; font-weight:400; }
           button { all:unset; cursor:pointer; padding:4px 8px; border-radius:12px; font-size:12px; background:#f0f0f0; }
           button:hover { background:#e0e0e0; } button.hot { background:#2f6df6; color:#fff; font-weight:600; }
+          .grip { cursor:grab; color:#999; margin-right:2px; user-select:none; }
         </style>` + (known
-          ? '<div class="pill"><span class="st"></span><span class="sig"></span><button data-p="note">📝 Note</button><button data-p="clip" title="Save the selected text in their note">📎 Clip</button><button data-p="file" title="Open their 📁 Links on your timer site">📁 Links</button><button data-p="del" title="Remove this creator from your outreach list">🗑</button></div>'
-          : '<div class="pill"><button data-p="ask" class="hot">📌 Add to outreach</button></div>'));
+          ? '<div class="pill"><span class="grip" title="Drag to move (double-click to put it back)">⠿</span><span class="st"></span><span class="sig"></span><button data-p="note">📝 Note</button><button data-p="clip" title="Save the selected text in their note">📎 Clip</button><button data-p="file" title="Open their 📁 Links on your timer site">📁 Links</button><button data-p="del" title="Remove this creator from your outreach list">🗑</button></div>'
+          : '<div class="pill"><span class="grip" title="Drag to move (double-click to put it back)">⠿</span><button data-p="ask" class="hot">📌 Add to outreach</button></div>'));
       pillState = { host, ch, root, known };
       root.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // keeps the page's text selected
       root.addEventListener('click', e => {
