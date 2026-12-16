@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.9
+// @version      2.10
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -435,6 +435,10 @@
     const promptEl = root.getElementById ? root.getElementById('prompt') : root.querySelector('#prompt');
     const menuEl = root.querySelector('#menu'), chatsEl = root.querySelector('#chats'), swEl = root.querySelector('#sw'), chatb = root.querySelector('.chatb');
     (document.body || document.documentElement).appendChild(host);
+    // sites (YouTube, X...) read typed keys as shortcuts when the focused element is not a text field; from outside the closed shadow
+    // root they only see this host, so it is marked as editable while one of our boxes has focus
+    root.addEventListener('focusin', e => { if (e.target.closest && e.target.closest('input,textarea,select')) host.setAttribute('contenteditable', 'true'); });
+    root.addEventListener('focusout', () => host.removeAttribute('contenteditable'));
 
     // ---------- fixed size: the capsule keeps the same size on screen whatever the page zoom ----------
     // The reference is the pixel ratio seen the first time the script ran (normally at 100% zoom);
@@ -611,11 +615,22 @@
     function pageTitle() { const n = waName(); return n ? `WhatsApp: ${n}` : (document.title || location.hostname); }
     function channels() { const c = get(K.chans, []); return Array.isArray(c) ? c : []; }
     function linkedTo() { const here = norm(pageUrl()); return channels().filter(c => (c.chats || []).some(u => norm(u) === here)); }
+    // the page's icon is copied into your data as a tiny inline image (from the site you are already on), so the timer site never has to contact the site for it
+    const iconData = async () => {
+      const u = pageIcon(); if (!u) return '';
+      try {
+        const r = await fetch(u, { credentials: 'omit' }); if (!r.ok) return '';
+        const b = await r.blob(); if (b.size > 5000 || !/^image\//.test(b.type)) return '';
+        return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => res(''); fr.readAsDataURL(b); });
+      } catch { return ''; }
+    };
     const queueChat = (op, ch) => {
-      const q = Array.isArray(get(K.chatq, [])) ? get(K.chatq, []) : [];
-      const here = pageUrl();
-      q.push({ qid: `q-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, id: ch.id, op, url: here, title: pageTitle(), icon: pageIcon() });
-      set(K.chatq, q);
+      const here = pageUrl(), title = pageTitle();
+      iconData().then(icon => {
+        const q = Array.isArray(get(K.chatq, [])) ? get(K.chatq, []) : [];
+        q.push({ qid: `q-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, id: ch.id, op, url: here, title, icon: op === 'add' ? icon : '' });
+        set(K.chatq, q);
+      });
       const list = channels();   // show the change at once; the timer page confirms it when it is open
       for (const c of list) if (c.id === ch.id) c.chats = op === 'remove' ? (c.chats || []).filter(u => norm(u) !== norm(here)) : [...(c.chats || []), here];
       set(K.chans, list);
@@ -641,11 +656,12 @@
       else {
         h += '<div class="tabs">' + tabs.map(t => `<button data-tab="${t[0]}"${t[0] === cur[0] ? ' class="sel"' : ''}>${t[1]} (${list.filter(t[2]).length})</button>`).join('') + '</div>';
         h += '<input type="text" placeholder="Search channel…" data-q><div class="clist">';
-        const g = list.filter(cur[2]).filter(c => !f || c.name.toLowerCase().includes(f));
+        const g = f ? list.filter(c => (c.name + ' ' + (c.url || '')).toLowerCase().includes(f)) : list.filter(cur[2]);   // typing searches every channel, not only this tab
+        h += f ? `<div class="small">Searching all ${list.length} channels</div>` : '';
         h += g.length ? g.map(c => {
           const on = lk.some(x => x.id === c.id), url = safeUrl(c.url), pic = /^https:\/\//i.test(c.pic || '') ? c.pic : '';
           return `<div class="crow"><span class="av">${esc((c.name || '?').trim().charAt(0).toUpperCase())}${pic ? `<img src="${esc(pic)}" referrerpolicy="no-referrer" alt="">` : ''}</span>` +
-            `<div class="cm"><div class="nm">${esc(c.name)}</div>${url ? `<a class="lk" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(url.replace(/^https?:\/\/(www\.)?/i, ''))}</a>` : ''}` +
+            `<div class="cm"><div class="nm">${esc(c.name)}${f ? ` <span class="small">· ${c.kind === 'todo' ? 'To reach out' : c.status === 'active' ? 'Follow-ups' : 'Finished'}</span>` : ''}</div>${url ? `<a class="lk" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(url.replace(/^https?:\/\/(www\.)?/i, ''))}</a>` : ''}` +
             `${c.note ? `<div class="nt">${esc(c.note)}</div>` : ''}</div>` +
             `<div class="cb">` +
             (on ? `<button class="on" data-unlink="${esc(c.id)}" title="Click to remove from the file">Added ✓ · Remove</button>` : `<button class="go" data-link="${esc(c.id)}">Add this page to the list</button>`) +
@@ -734,13 +750,15 @@
         if (cmd && cmd.id === id && !cmd.handled) window.open(`${TIMER_URL}?switch=${act}`, '_blank', 'noopener');
       }, 3000);
     };
+    const NOASK = 'focus-timer-capsule:noask';   // sessionStorage: lasts until this tab is closed, nothing is shared
+    const noAsk = () => { try { return sessionStorage.getItem(NOASK) === '1'; } catch { return false; } };
     const maybePrompt = () => {
-      if (promptEl.classList.contains('show')) return;
+      if (promptEl.classList.contains('show') || noAsk()) return;
       const act = readMap(K.sites)[site];
       if (!act || !META[act]) return;
       const s = freshState();
       if (s && s.act === act) return;
-      setHTML(promptEl, `<h4>Switch to ${META[act][0]} ${META[act][1]} now?</h4><div class="row"><button class="go" data-go>Switch</button><button data-later>Not now</button></div>`);
+      setHTML(promptEl, `<h4>Switch to ${META[act][0]} ${META[act][1]} now?</h4><div class="row"><button class="go" data-go>Switch</button><button data-later>Not now</button><button data-never title="No more questions in this tab until you close it">Don't ask in this tab</button></div>`);
       promptEl.classList.add('show'); layoutPops();
       setTimeout(() => promptEl.classList.remove('show'), PROMPT_SECONDS * 1000);   // disappears by itself (no snooze)
     };
@@ -748,6 +766,7 @@
       const t = e.target.closest('button'); if (!t) return;
       const act = readMap(K.sites)[site];
       if (t.hasAttribute('data-go') && act) switchTo(act);
+      if (t.hasAttribute('data-never')) { try { sessionStorage.setItem(NOASK, '1'); } catch { /* ignore */ } }
       promptEl.classList.remove('show');
     });
     setTimeout(maybePrompt, 1800);   // when the page opens, after the timer state has been read
