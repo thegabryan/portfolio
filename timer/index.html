@@ -81,13 +81,6 @@
   <h3 class="fuh">🧩 Userscripts</h3>
   <p class="muted fuhint">Versions of your Tampermonkey scripts compared with the ones hosted here. Open this page with the scripts on to see them.</p>
   <div class="scrl" id="scrList"><span class="muted">No script has reported yet.</span></div>
-  <h3 class="fuh">🤖 Data for an AI</h3>
-  <p class="muted fuhint">Saves a plain text file of your outreach lists that you can drop into an AI chat. Nothing is uploaded anywhere. ⚠️ Only share it with an AI you trust: emails and notes are left out unless you tick them.</p>
-  <div class="setgrid fugrid">
-      <label class="switch"><input id="aiEm" type="checkbox"><span>Include emails</span></label>
-      <label class="switch"><input id="aiNo" type="checkbox"><span>Include notes</span></label>
-      <button type="button" class="ghost" id="aiSave">Save the file</button>
-  </div>
   <div class="rx" id="rangeExp"></div>
   <div class="drow"><button type="button" class="primary" id="setClose">Close</button></div>
 </dialog>
@@ -336,7 +329,6 @@
   }
   ['fuA', 'fuB', 'fuC', 'fuClose', 'fuRev', 'fuDays', 'fuLast', 'fuMax'].forEach(function (id) { $(id).addEventListener('change', saveFu); });
   $('fuReset').addEventListener('click', function () { TSA.setFollowCfg(TSA.fuDefault()); S = TSA.get(); paintFu(); lastLstHtml = ''; renderFollow(); });
-  $('aiSave').addEventListener('click', function () { TSA.download('timer-outreach-for-ai.txt', TSA.aiExport({ emails: $('aiEm').checked, notes: $('aiNo').checked }), 'text/plain'); });
   /* lead sources */
   function paintSrc() {
     var l = TSA.pipeSources();
@@ -675,13 +667,6 @@
     $('lstSearch').addEventListener('keydown', function (e) { if (e.key === 'Escape' && this.value) { e.stopPropagation(); e.preventDefault(); this.value = ''; lstQ = ''; paintLists(); } });
     b.addEventListener('click', function () { open(); });
     $('lstClose').addEventListener('click', function () { $('lstDlg').close(); });
-    window.addEventListener('tsa-focus-row', function (e) {   // after an action in the Info popup: open the list on the channel's tab and highlight its row
-      var id = e.detail && e.detail.id, f = TSA.followList().filter(function (y) { return y.id === id; })[0];
-      var tab = f ? (f.ni ? 'ni' : TSA.isWaiting(f, Date.now()) ? 'wait' : f.stage) : 'todo';
-      flashId = id; open(tab);
-      setTimeout(function () { var r = document.querySelector('#lstBody .lrow[data-id="' + id + '"]'); if (r) r.scrollIntoView({ block: 'center' }); }, 60);
-      setTimeout(function () { flashId = ''; lastLstHtml = ''; paintLists(); }, 4000);
-    });
     var pickTab = function (e) { var t = e.target.closest('button'); if (t) { lstTab = t.dataset.t; lstQ = ''; $('lstSearch').value = ''; paintLists(); } };
     $('lstTabs').addEventListener('click', pickTab); $('lstFilters').addEventListener('click', pickTab);
     $('lstDlg').addEventListener('click', function (e) {
@@ -903,7 +888,7 @@
       var ln = document.activeElement && document.activeElement.id === 'lkLeadNote' ? { v: document.activeElement.value, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null;
       paintLinkActions(x); paintDetails(x);
       var cs = TSA.chatsOf(x), gm = TSA.gmailFor(x);
-      var favImg = function (d) { return ''; };   /* no outside favicon lookups (privacy) */
+      var favImg = function (d) { return '<img src="https://www.google.com/s2/favicons?domain=' + d + '&sz=64" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">'; };
       var gmRow = function (q, url, extra) {
         return '<div class="linkrow gmrow" ' + (url ? 'data-url="' + esc(url) + '"' : 'data-virtual="1"') + '><span class="fav" data-l="✉️">' + favImg('mail.google.com') + '</span><div class="lkmain"><div class="muted">' + extra + '</div>' +
           '<div class="gmbox"><span class="muted gmpre">mail.google.com/mail/u/' + TSA.gmailU() + '/#search/</span><input type="text" class="gmq" maxlength="200" value="' + esc(String(q || '').toLowerCase()) + '" aria-label="Gmail search"></div></div>' +
@@ -927,7 +912,7 @@
           '<div class="lbtns">' + (hasUrl ? '<a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (isYt ? 'Open ↗' : 'Open ↗') + '</a><button type="button" class="ghost" data-yt-copy="1" title="Copy the channel link">Copy</button>' : '') + '</div></div>' +
           '<div class="ytmorebar"><button type="button" class="ghost detb' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Emails and notes about this creator">' + (ytOpen ? '▾' : '▸') + ' Notes &amp; emails</button>' +
           (TSA.videosFor(x).length ? '<button type="button" class="ghost detb' + (vidsOpen ? ' on' : '') + '" data-vids-toggle="1" aria-expanded="' + vidsOpen + '" title="Latest videos of this creator">' + (vidsOpen ? '▾' : '▸') + ' Videos' + (nv ? ' · <b>' + nv + ' new</b>' : '') + '</button>' : '') + '</div>' +
-          (ytOpen ? '<div class="ytmore"><div class="ytemail"><span class="muted">✉️ Emails</span> ' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div>' + '<label class="noteok"><input type="checkbox" data-note-ok="1"' + (x.noteOk ? ' checked' : '') + '> Seen (hides the note)</label>' + (x.note && x.noteOk ? '<div class="muted">📝 Note hidden. Uncheck to show it.</div>' : '<textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea>') + '</div>' : '') + '<div id="linksVids"></div></div>';
+          (ytOpen ? '<div class="ytmore"><div class="ytemail"><span class="muted">✉️ Emails</span> ' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div>' + noteChecks(x.note, x.noteDone, 'data-nl') + '<textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator, one line each (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea></div>' : '') + '<div id="linksVids"></div></div>';
       }
       var aiHtml = '<div class="airow">' +
         [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
@@ -940,7 +925,7 @@
           '<div class="lbtns"><button class="primary" type="submit">Save</button><button type="button" class="ghost" data-lk-cancel="1">Cancel</button></div></form>';
         return '<div class="linkrow">' + (c.thumb ? '<a class="lkthumb" href="' + esc(c.url) + '" target="_blank" rel="noopener"><img src="' + esc(c.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></a>' : '') + '<span class="fav" data-l="' + em + '">' + (ic ? '<img src="' + esc(ic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span>' +
           '<div class="lkmain"><a href="' + esc(c.url) + '" target="_blank" rel="noopener"><b>' + esc(c.title || hostOf(c.url)) + '</b></a>' +
-          '<div class="muted">' + em + ' ' + esc(KIND_LABEL[c.kind] || 'Link') + ' · ' + esc(hostOf(c.url)) + ' · linked ' + shortDay(c.ts) + (c.published ? ' · published ' + shortDay(c.published) : '') + (c.commented ? ' · commented ' + shortDay(c.commented) : '') + '</div>' + (c.note ? '<label class="noteok"><input type="checkbox" data-lk-ok="' + esc(c.url) + '"' + (c.noteOk ? ' checked' : '') + '> Seen</label>' + (c.noteOk ? '' : '<div class="lnote" style="margin-left:0">' + esc(c.note).replace(/\n/g, '<br>') + '</div>') : '') + '</div>' +
+          '<div class="muted">' + em + ' ' + esc(KIND_LABEL[c.kind] || 'Link') + ' · ' + esc(hostOf(c.url)) + ' · linked ' + shortDay(c.ts) + (c.published ? ' · published ' + shortDay(c.published) : '') + (c.commented ? ' · commented ' + shortDay(c.commented) : '') + '</div>' + noteChecks(c.note, c.noteDone, 'data-lk-nl="' + esc(c.url) + '" data-nl') + '</div>' +
           '<div class="lbtns"><a class="ghost chatlink" href="' + esc(c.url) + '" target="_blank" rel="noopener" title="Middle-click or Ctrl+click opens it in a background tab">Open ↗</a>' +
           '<button type="button" class="ghost' + (c.pin ? ' on' : '') + '" data-lk-pin="' + esc(c.url) + '" title="' + (c.pin ? 'Pinned: click to unpin' : 'Pin to the top') + '">📌</button>' +
           '<button type="button" class="ghost" data-lk-edit="' + esc(c.url) + '">✏️</button><button type="button" class="ghost" data-lk-del="' + esc(c.url) + '" title="Remove this link">✕</button></div></div>';
@@ -948,7 +933,12 @@
       if (keepNote && $('lkLeadNote')) { var lt = $('lkLeadNote'); lt.value = keepNote.v; lt.focus(); try { lt.setSelectionRange(keepNote.a, keepNote.b); } catch (e) {} }
       paintVids(x);
     }
-    function openLinks(id, expand) { linksFor = id; linkEdit = ''; vidsOpen = expand === 'vids'; var lx = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === id; })[0]; ytOpen = expand === 'notes' || !!(lx && lx.note && !lx.noteOk); $('lkMsg').textContent = ''; paintLinks(); if (!$('linksDlg').open) $('linksDlg').showModal(); }
+    function noteChecks(text, done, attr) {   // one checkbox per note line; checked lines stay visible (just dimmed)
+      var ls = String(text || '').split('\n'), d = done || [], out = '', k = (' ' + attr).indexOf(' data-nl') >= 0 ? attr : attr + ' data-nl';
+      ls.forEach(function (l, i) { l = l.trim(); if (!l) return; out += '<label class="noteok nl' + (d.indexOf(l) >= 0 ? ' dn' : '') + '"><input type="checkbox" ' + k + '="' + i + '"' + (d.indexOf(l) >= 0 ? ' checked' : '') + '> <span>' + esc(l) + '</span></label>'; });
+      return out ? '<div class="nlist">' + out + '</div>' : '';
+    }
+    function openLinks(id, expand) { linksFor = id; linkEdit = ''; vidsOpen = expand === 'vids'; var lx = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === id; })[0]; ytOpen = expand === 'notes' || !!(lx && TSA.noteUnseen(lx)); $('lkMsg').textContent = ''; paintLinks(); if (!$('linksDlg').open) $('linksDlg').showModal(); }
     var em = /#edit=([\w-]+)/.exec(location.hash);   // the ✏️ button of the Outreach page
     if (em) { openEdit(em[1]); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
     var lm = /[?&]links=([^&]+)/.exec(location.search);   // the 📁 Links button of the YouTube pill
@@ -982,8 +972,11 @@
     $('linksDlg').addEventListener('close', function () { linksFor = ''; linkEdit = ''; lastLstHtml = ''; renderFollow(); });
     $('linksDlg').addEventListener('change', function (e) {
       var t = e.target; if (!linksFor) return;
-      if (t.dataset.noteOk) { TSA.setNoteOk(linksFor, t.checked); S = TSA.get(); lastLstHtml = ''; paintLinks(); }
-      else if (t.dataset.lkOk) { TSA.editLink(linksFor, t.dataset.lkOk, { noteOk: t.checked }); S = TSA.get(); paintLinks(); }
+      if (t.dataset.nl != null && t.dataset.nl !== '') {
+        var ix = +t.dataset.nl;
+        if (t.dataset.lkNl) { TSA.setNoteLine(linksFor, ix, t.checked, t.dataset.lkNl); } else { TSA.setNoteLine(linksFor, ix, t.checked); }
+        S = TSA.get(); paintLinks();
+      }
     });
     $('linksDlg').addEventListener('input', function (e) { if (e.target.id === 'lkLeadNote' && linksFor) { TSA.setLeadNote(linksFor, e.target.value); S = TSA.get(); } });
     $('linksDlg').addEventListener('change', function (e) {
@@ -1022,7 +1015,7 @@
         else if (d.lkAct === 'stop') { TSA.followStop(ent.id, 'stopped'); msg = 'Stopped'; }
         else if (d.lkAct === 'react') { TSA.pipeNotInterested(ent.id, false); msg = 'Reopened ✓'; }
         upd(); $('lkMsg').textContent = msg;
-        $('linksDlg').close(); window.dispatchEvent(new CustomEvent('tsa-focus-row', { detail: { id: ent.id } })); return;   // the job is done: close, and show where the channel is now
+        $('linksDlg').close(); return;   // the job is done: just close, nothing else moves
       }
       if (d.ytCopy) { var xx = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (xx && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(xx.url).then(function () { $('lkMsg').textContent = 'Channel link copied ✓'; }, function () { $('lkMsg').textContent = 'Could not copy'; }); return; }
       if (d.lkPin) { var c = linksOf().filter(function (z) { return z.url === d.lkPin; })[0]; TSA.pinLink(linksFor, d.lkPin, !(c && c.pin)); upd(); }

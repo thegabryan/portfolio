@@ -862,8 +862,7 @@
     var it = leadById(id); if (!it || !Array.isArray(it.chats)) return false;
     var k = chatNorm(url), c = it.chats.filter(function (x) { return chatNorm(x.url) === k; })[0]; if (!c) return false;
     if (f.title != null) c.title = String(f.title).replace(/\s+/g, ' ').trim().slice(0, 120);
-    if (f.note != null) { var cn = cleanNote(f.note); if (cn !== c.note) c.noteOk = false; c.note = cn; }
-    if (f.noteOk != null) c.noteOk = !!f.noteOk;
+    if (f.note != null) { c.note = cleanNote(f.note); c.noteDone = pruneDone(c.note, c.noteDone); }
     if (f.kind && KIND_EMOJI[f.kind]) c.kind = f.kind;
     if (f.q != null && c.kind === 'mail') { c.q = String(f.q).trim().slice(0, 200); c.url = gmailUrl(c.q); }
     save(); return true;
@@ -959,21 +958,22 @@
   /* the creator's note, edited straight from the Info popup (works for To reach out and follow-up entries) */
   function setLeadNote(id, note) {
     var x = S.outreach.follow.concat(S.outreach.todo).filter(function (y) { return y.id === id; })[0]; if (!x) return false;
-    var nn = cleanNote(note); if (nn !== x.note) x.noteOk = false;   // a changed note counts as unread again
-    x.note = nn;
+    var nn = cleanNote(note);
+    x.note = nn; x.noteDone = pruneDone(nn, x.noteDone);   // a new or changed line is unchecked again
     if (x.ms && S.outreach.clicks.indexOf(x.ms) >= 0) { if (x.note) S.outreach.notes[x.ms] = x.note; else delete S.outreach.notes[x.ms]; }
     save(); return true;
   }
-  function setNoteOk(id, ok) { var x = S.outreach.follow.concat(S.outreach.todo).filter(function (y) { return y.id === id; })[0]; if (!x) return false; x.noteOk = !!ok; save(); return true; }
-  /* a plain text file of the outreach lists to give to an AI; emails and notes only when asked for (nothing is sent anywhere) */
-  function aiExport(opt) {
-    opt = opt || {}; var o = S.outreach, day = function (ms) { return ms ? new Date(ms).toISOString().slice(0, 10) : ''; };
-    var L = ['# Outreach lists (exported ' + new Date().toISOString().slice(0, 10) + ')', '', 'Each block is one creator. Stages: A waiting for reply, B replied, C pitched, D closed.', ''];
-    o.todo.forEach(function (t) { L.push('## ' + t.name + ' [to reach out]', '- link: ' + (t.url || ''), t.source ? '- source: ' + t.source : '', opt.notes && t.note ? '- note: ' + t.note.replace(/\s+/g, ' ') : '', ''); });
-    o.follow.forEach(function (f) { var mc = msgCounts(f);
-      L.push('## ' + f.name + ' [' + (f.ni ? 'not interested' : STAGE_NAME[f.stage] + ', ' + f.status) + ']', '- link: ' + (f.url || ''), f.source ? '- source: ' + f.source : '', '- first outreach: ' + day(f.started) + ' · sent ' + mc.sent + ' · received ' + mc.got + ' · follow-ups logged ' + f.log.length,
-        opt.emails && f.email ? '- email: ' + f.email : '', opt.notes && f.note ? '- note: ' + f.note.replace(/\s+/g, ' ') : '', ''); });
-    return L.filter(function (l, i, arr) { return l !== '' || arr[i - 1] !== ''; }).join('\n');
+  /* per-line "seen" checkboxes for notes: noteDone holds the checked lines (a new or edited line is unchecked automatically) */
+  function noteLinesOf(t) { return String(t || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean); }
+  function pruneDone(note, done) { var ls = noteLinesOf(note); return (done || []).filter(function (l) { return ls.indexOf(l) >= 0; }).slice(0, 60); }
+  function noteUnseen(x) { var d = x.noteDone || []; return noteLinesOf(x.note).some(function (l) { return d.indexOf(l) < 0; }); }
+  function setNoteLine(id, idx, ok, url) {
+    var x = S.outreach.follow.concat(S.outreach.todo).filter(function (y) { return y.id === id; })[0]; if (!x) return false;
+    var o = x;
+    if (url) { var k = chatNorm(url); o = (x.chats || []).filter(function (c) { return chatNorm(c.url) === k; })[0]; if (!o) return false; }
+    var l = String(o.note || '').split('\n')[idx]; l = l == null ? '' : l.trim(); if (!l) return false;
+    var d = (o.noteDone || []).filter(function (z) { return z !== l; }); if (ok) d.push(l); o.noteDone = d.slice(-60);
+    save(); return true;
   }
   function editTodo(id, f) {
     var t = S.outreach.todo.filter(function (x) { return x.id === id; })[0]; if (!t) return false;
@@ -1938,7 +1938,7 @@
     setFollowCfg: setFollowCfg, fuDefault: fuDefault, pipeExchange: pipeExchange, undoPush: undoPush, undoOn: undoOn, undoApply: undoApply, setMuteVids: setMuteVids, setFav: setFav, setLeadEmail: setLeadEmail, setEmailByKeys: setEmailByKeys, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
-    setNoteOk: setNoteOk, aiExport: aiExport, exportAll: exportAll, importText: importText,
+    setNoteLine: setNoteLine, noteUnseen: noteUnseen, exportAll: exportAll, importText: importText,
     audio: audio, audioReady: audioReady, testSound: testSound, beep: beep, nudgeBeep: nudgeBeep, alarmStart: alarmStart, alarmStop: alarmStop,
     setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
     dailySummary: dailySummary, sendSummary: sendSummary,
