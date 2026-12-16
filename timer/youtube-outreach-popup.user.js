@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.12
+// @version      2.13
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -52,10 +52,22 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1' };
+  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
+  // The same channel has several addresses (@handle and channel/UC...). Whenever a channel page shows both, the pair is remembered (only in this browser),
+  // so a list entry saved under one address is recognised under the other.
+  const aliasMap = () => readMap(K.alias);
+  const withAliases = keys => { const a = aliasMap(), out = new Set(); for (const k of keys) { out.add(k); for (const z of a[k] || []) out.add(z); } return [...out]; };
+  const knownList = () => withAliases(readList(K.known));
+  const learnAlias = keys => {
+    const arr = [...keys], hasUc = arr.some(k => /^channel\/uc/.test(k)), hasOther = arr.some(k => !/^channel\/uc/.test(k));
+    if (arr.length < 2 || !hasUc || !hasOther) return;
+    const a = aliasMap(); let changed = false;
+    for (const k of arr) { const cur = new Set(a[k] || []); for (const z of arr) if (z !== k && !cur.has(z)) { cur.add(z); changed = true; } if (changed) a[k] = [...cur]; }
+    if (changed) set(K.alias, a);
+  };
   const readMap = key => { const v = get(key, {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 
   const isTimerSite = TIMER_ORIGINS.includes(location.origin) &&
@@ -291,6 +303,13 @@
       let first; try { first = decodeURIComponent(m[1]); } catch { first = m[1]; }
       const urlKey = first.toLowerCase();
       const keys = new Set([urlKey]);
+      try {   // this page's other addresses (canonical, og:url, feed link, header handle): learn the pair
+        const txt = ['link[rel="canonical"]', 'meta[property="og:url"]', 'link[rel="alternate"]'].map(q => [...document.querySelectorAll(q)].map(e => e.href || e.content || '').join(' ')).join(' ');
+        const all = new Set([...txt.matchAll(/(?:channel\/|channel_id=)(UC[\w-]{22})/gi)].map(m => 'channel/' + m[1].toLowerCase()));
+        for (const k of channelKeys(txt)) all.add(k);
+        if (all.has(urlKey)) learnAlias(all);   // only when the page's own address is among them (a stale page of another channel never matches)
+      } catch { /* ignore */ }
+      for (const k of withAliases([urlKey])) keys.add(k);
       // The name comes only from the channel's own header (never from a video card or a leftover video title).
       // og:title / the tab title are used only when they clearly belong to this channel; "YouTube" alone is never a name.
       const bad = t => !t || /^(\(\d+\)\s*)?youtube$/i.test(t);
@@ -508,7 +527,7 @@
       const id = WATCH_ID(); if (!id) { dropWatchPill(); return; }
       const live = String(window.getSelection ? window.getSelection() : '').trim();
       if (!live) { dropWatchPill(); return; }   // outside the channel page the clip button only shows while something is selected
-      const v = readVideo(id); if (!v || !readList(K.known).includes(v.key)) { dropWatchPill(); return; }
+      const v = readVideo(id); if (!v || !knownList().includes(v.key)) { dropWatchPill(); return; }
       if (wHost && wFor === v.key) return;
       dropWatchPill();
       wHost = mkHost(); wFor = v.key;
@@ -530,7 +549,7 @@
     const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
     function mailKeys() {
       const id = WATCH_ID();
-      if (id) { const v = readVideo(id); return v && readList(K.known).includes(v.key) ? [v.key] : null; }
+      if (id) { const v = readVideo(id); return v && knownList().includes(v.key) ? [v.key] : null; }
       const ch = readChannel(); return ch && isKnown(ch) ? ch.keys : null;
     }
     function mkMailBtn(email, keys) {
@@ -654,7 +673,7 @@
     }
 
     // ---- the always-visible pill: where this creator stands + 🔗 links, 📝 note, 📁 their file on the timer site
-    const isKnown = ch => { const known = new Set(readList(K.known)), chosen = readMap(K.chosen); return ch.keys.some(k => known.has(k) || chosen[k]); };
+    const isKnown = ch => { const known = new Set(knownList()), chosen = readMap(K.chosen); return ch.keys.some(k => known.has(k) || chosen[k]); };
     function statusText(ch) {
       const st = readMap(K.status); let rec = null;
       for (const k of ch.keys) if (st[k]) rec = st[k];
@@ -849,7 +868,7 @@
       let snap = null; try { snap = JSON.parse(localStorage.getItem('ytc:snapshot') || 'null'); } catch { /* none */ }
       const vd = snap && snap.videos && snap.videos[id];
       if (!vd || !Array.isArray(vd.comments) || !vd.comments.length) return;
-      const v = readVideo(id); if (!v || !readList(K.known).includes(v.key)) return;       // only creators already in your lists
+      const v = readVideo(id); if (!v || !knownList().includes(v.key)) return;       // only creators already in your lists
       const first = Math.min(...vd.comments.map(c => +c.created || Date.now()));
       const q = readList(K.linkq);
       q.push({ qid: `v-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys: [v.key], links: [{
@@ -868,7 +887,7 @@
       if (!lastSaved || lastSaved.url !== ch.url || lastSaved.name !== ch.name) set(K.last, { name: ch.name, url: ch.url, ts: Date.now() });
       savePic();
       if (shownFor === ch.urlKey) return;
-      const known = new Set(readList(K.known)), chosen = readMap(K.chosen), snooze = readMap(K.snooze);
+      const known = new Set(knownList()), chosen = readMap(K.chosen), snooze = readMap(K.snooze);
       if (ch.keys.some(k => known.has(k) || chosen[k])) { shownFor = ch.urlKey; showPill(ch); return; }                  // already in a list: pill
       if (ch.keys.some(k => snooze[k] && Date.now() - snooze[k] < SNOOZE_MS)) { shownFor = ch.urlKey; showPill(ch); return; } // said "Not now" today: pill
       shownFor = ch.urlKey;
@@ -882,7 +901,7 @@
     window.addEventListener('yt-navigate-finish', schedule);
     window.addEventListener('popstate', schedule);
     // safety net: if no navigation event fires, a change of address is noticed within a second
-    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); scanLinks(); tickSig(); try { localStorage.setItem('yop:known', JSON.stringify(readList(K.known))); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
+    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); scanLinks(); tickSig(); try { localStorage.setItem('yop:known', JSON.stringify(knownList())); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
     if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Ask about this channel now', () => {
       const ch = readChannel();
       if (!ch) { alert('Open a channel page first (youtube.com/@name).'); return; }
