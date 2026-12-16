@@ -893,7 +893,7 @@
       if (!all.length) { box.innerHTML = ''; return; }
       var nv = TSA.newVideos(x), old = TSA.olderVideos(x, 3), vrow = function (v, isNew) {
         return '<div class="vrow' + (isNew ? ' new' : '') + '"><a class="vthumb" data-vid="' + v.id + '" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></a>' +
-          '<div class="vmain"><a data-vid="' + v.id + '" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener"><b>' + (isNew ? '<span class="vdot" title="New"></span>' : '') + esc(v.title || v.id) + '</b></a><div class="muted">' + vAgo(v.published) + '</div></div></div>';
+          '<div class="vmain"><a data-vid="' + v.id + '" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener"><b>' + (isNew ? '<span class="vdot" title="New"></span>' : '') + esc(v.title || v.id) + '</b></a><div class="muted">' + vAgo(v.published) + '</div><button type="button" class="ghost vtbtn" data-tx="' + v.id + '" title="Opens a small window, saves only the transcript as .txt, then closes (needs the Transcript Controls script)">📝 Transcript</button></div></div>';
       };
       box.innerHTML = vidsOpen ? '<div class="vidlist">' + nv.map(function (v) { return vrow(v, true); }).join('') + old.map(function (v) { return vrow(v, false); }).join('') + '</div>' : '';
     }
@@ -903,7 +903,7 @@
       var ln = document.activeElement && document.activeElement.id === 'lkLeadNote' ? { v: document.activeElement.value, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null;
       paintLinkActions(x); paintDetails(x);
       var cs = TSA.chatsOf(x), gm = TSA.gmailFor(x);
-      var favImg = function (d) { return '<img src="https://www.google.com/s2/favicons?domain=' + d + '&sz=64" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">'; };
+      var favImg = function (d) { return ''; };   /* no outside favicon lookups (privacy) */
       var gmRow = function (q, url, extra) {
         return '<div class="linkrow gmrow" ' + (url ? 'data-url="' + esc(url) + '"' : 'data-virtual="1"') + '><span class="fav" data-l="✉️">' + favImg('mail.google.com') + '</span><div class="lkmain"><div class="muted">' + extra + '</div>' +
           '<div class="gmbox"><span class="muted gmpre">mail.google.com/mail/u/' + TSA.gmailU() + '/#search/</span><input type="text" class="gmq" maxlength="200" value="' + esc(String(q || '').toLowerCase()) + '" aria-label="Gmail search"></div></div>' +
