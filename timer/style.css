@@ -740,3 +740,7 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 
 .lstsortrow { margin: 0 0 6px; font-size: 12px; text-align: right; }
 .lastsent { color: var(--muted, #888); }
+
+.lstdlg .lstfrow { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 6px; }
+.lstdlg .lstfrow .lstfilters { margin: 0; flex: 1; }
+.lstdlg .lstsortsel { margin-left: auto; padding: 2px 9px; font-size: 12px; border-radius: 999px; width: auto; max-width: 190px; }
