@@ -728,3 +728,7 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 @keyframes lflash { 0%, 60% { box-shadow: 0 0 0 3px #3ea6ff; background: rgba(62,166,255,.18); } 100% { box-shadow: none; } }
 .lstdlg .lrow.lflash { animation: lflash 4s ease-out; }
 .linksdlg .noteok { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted, #888); margin: 2px 0; }
+
+.linksdlg .nlist { display: grid; gap: 2px; margin: 4px 0; }
+.linksdlg .noteok.nl { align-items: flex-start; font-size: 13px; color: inherit; }
+.linksdlg .noteok.nl.dn { opacity: .55; text-decoration: line-through; }
