@@ -653,11 +653,20 @@
     var askWork = function () {   // like a linked site: offer to switch the timer to Work (a click on Switch = a commitment)
       var w = $('lstWork'); if (!w) return;
       if (S.active === 'work') { w.hidden = true; return; }
-      var r = $('lstDlg').getBoundingClientRect();   // to the right of the lists popup, tops level
-      w.style.top = Math.max(8, r.top) + 'px'; w.style.left = Math.max(8, Math.min(r.right + 12, innerWidth - 282)) + 'px';
-      w.hidden = false;   // stays until you click Switch or Not now (or the timer is on Work)
+      w.hidden = false; placeWork();   // stays until you click Switch or Not now (or the timer is on Work)
     };
-    setInterval(function () { var w = $('lstWork'); if (w && !w.hidden && TSA.get().active === 'work') w.hidden = true; }, 1000);
+    /* the prompt lives inside the top-most open popup (Info popup, edit popup…), so it can be clicked without closing anything */
+    var dlgOrder = [];   // popups in the order they were opened (the last open one is on top)
+    var dlgWatch = new MutationObserver(function (ms) { ms.forEach(function (m) { var d = m.target; dlgOrder = dlgOrder.filter(function (z) { return z !== d; }); if (d.open) dlgOrder.push(d); }); });
+    [].slice.call(document.querySelectorAll('dialog')).forEach(function (d) { dlgWatch.observe(d, { attributes: true, attributeFilter: ['open'] }); if (d.open) dlgOrder.push(d); });
+    var placeWork = function () {
+      var w = $('lstWork'); if (!w || w.hidden) return;
+      var host = dlgOrder.filter(function (d) { return d.open; }).pop() || $('lstDlg');
+      if (w.parentNode !== host) host.appendChild(w);
+      var r = host.getBoundingClientRect();   // to the right of that popup, tops level
+      w.style.top = Math.max(8, r.top) + 'px'; w.style.left = Math.max(8, Math.min(r.right + 12, innerWidth - 282)) + 'px';
+    };
+    setInterval(function () { var w = $('lstWork'); if (!w || w.hidden) return; if (TSA.get().active === 'work') w.hidden = true; else placeWork(); }, 300);
     $('lstWork').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return; $('lstWork').hidden = true;
       if (t.hasAttribute('data-go')) { TSA.alarmStop(); TSA.switchTo('work'); S = TSA.get(); renderAll(); showNotice('Switched to Work ✓'); }
