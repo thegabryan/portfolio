@@ -914,7 +914,8 @@
           (TSA.videosFor(x).length ? '<button type="button" class="ghost detb' + (vidsOpen ? ' on' : '') + '" data-vids-toggle="1" aria-expanded="' + vidsOpen + '" title="Latest videos of this creator">' + (vidsOpen ? '▾' : '▸') + ' Videos' + (nv ? ' · <b>' + nv + ' new</b>' : '') + '</button>' : '') + '</div>' +
           (ytOpen ? '<div class="ytmore"><div class="ytemail"><span class="muted">✉️ Emails</span> ' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div>' + noteChecks(x.note, x.noteDone, 'data-nl') + '<textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator, one line each (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea></div>' : '') + '<div id="linksVids"></div></div>';
       }
-      var aiHtml = '<div class="airow">' +
+      var hasAi = cs.some(function (c) { return c.kind === 'chat'; });
+      var aiHtml = hasAi ? '' : '<div class="airow">' +
         [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
       cs = cs.filter(function (c) { return c.kind === 'chat'; }).concat(cs.filter(function (c) { return c.kind !== 'chat'; }));   // AI chats first
       var keepNote = ln; $('linksBody').innerHTML = ytHtml + aiHtml + gmHtml + (cs.length ? cs.map(function (c) {
