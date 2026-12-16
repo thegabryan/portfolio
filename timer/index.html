@@ -101,6 +101,7 @@
   <h2>📋 Outreach lists</h2>
   <div id="lstWork" class="lstwork" hidden role="alert"><h4>Switch to 💼 Work now?</h4><div class="lwrow"><button type="button" class="go" data-go>Switch</button><button type="button" data-later>Not now</button></div></div>
   <input type="search" id="lstSearch" class="lstsearch" placeholder="🔍 Search everyone: name, link, email, notes, source, stage, saved links…" maxlength="120" autocomplete="off" aria-label="Search the outreach lists">
+  <div class="lstsortrow"><label class="muted">Sort <select id="lstSort" aria-label="Sort the lists"><option value="new">Newest added</option><option value="old">Oldest added</option><option value="last">Longest since last message</option><option value="name">Name A–Z</option></select></label></div>
   <div class="htabs lstfilters" id="lstFilters"></div>
   <div class="htabs lsttabs" id="lstTabs"></div>
   <div id="lstBody" class="lstbody"></div>
@@ -499,6 +500,7 @@
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var linkify = function (t) { return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); };
   var lstTab = 'due';
+  var agoLbl = function (ms) { var d = Math.floor((Date.now() - new Date(ms).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
   var dayLbl = function (ms) { return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
   var leadHtml = function (f) {
     var pic = TSA.picFor(f), letter = (f.name || f.url || '?').replace(/^\W+/, '').charAt(0).toUpperCase() || '?';
@@ -566,7 +568,7 @@
     var c = function (cls, v, title) { return '<span class="mc ' + cls + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + (v || '<span class="muted">—</span>') + '</span>'; };
     var m = kind === 'follow' && x.stage ? TSA.msgCounts(x) : null, open = !!rowOpen[x.id];
     var muted = '<div class="lmeta">' + c('mstage', cells[0]) + c('mfu', cells[1], 'Follow-ups done') + c('mnext', cells[2], 'Next follow-up') +
-      c('mmsg', m ? '<span class="msgb">📤 ' + m.sent + ' · 📥 ' + m.got + '</span>' : '', 'Messages you sent · messages they sent') +
+      c('mmsg', m ? '<span class="msgb">📤 ' + m.sent + ' · 📥 ' + m.got + '</span> <span class="lastsent" title="When you last sent them a message">· last sent ' + agoLbl(TSA.lastSentAt(x)) + '</span>' : '', 'Messages you sent · messages they sent') +
       '<button type="button" class="ghost rmore" data-rmore="' + x.id + '" aria-expanded="' + open + '" title="Outreach details, email and notes">' + (open ? '▾' : '▸') + ' Details</button></div>' +
       (open ? '<div class="ldet"><div><b>Outreach</b> ' + (cells[3] ? esc(String(cells[3]).replace(/^outreach /, '')) : '—') + '</div><div><b>Source</b> ' + (cells[4] ? esc(cells[4]) : '—') + '</div><div><b>Email</b> ' + (x.email ? esc(x.email) : '—') + '</div>' +
         (x.muteVids ? '<div><span class="mutedb" title="New-video alerts are off for this creator">🔕 videos silenced</span></div>' : '') + (tip || '') + noteHtml(x) + '</div>' : '');
@@ -575,7 +577,15 @@
   }
   var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
   var FILTER_TABS = { 'new': 1, fav: 1 };   // shown in their own thin row above the process tabs
-  var lstQ = '', flashId = '';
+  var lstQ = '', flashId = '', lstSort = 'new';
+  try { lstSort = localStorage.getItem('tsa2_lstsort') || 'new'; } catch (e) {}
+  var addedAt = function (x) { return x.added || x.started || 0; };
+  var sortLst = function (arr) {   // arr of entries; sorted by the chosen order (the default is newest added)
+    var k = { 'new': function (a, b) { return addedAt(b) - addedAt(a); }, old: function (a, b) { return addedAt(a) - addedAt(b); },
+      last: function (a, b) { return (a.stage ? TSA.lastSentAt(a) : addedAt(a)) - (b.stage ? TSA.lastSentAt(b) : addedAt(b)); },
+      name: function (a, b) { return String(a.name || a.url || '').toLowerCase().localeCompare(String(b.name || b.url || '').toLowerCase()); } }[lstSort] || function () { return 0; };
+    return arr.slice().sort(k);
+  };
   var inTab = function (f, t) {
     if (t === 'ni') return !!f.ni;
     if (f.ni) return false;
@@ -621,19 +631,19 @@
         .concat(fl.filter(function (x) { return hit(x, 'follow'); }).sort(function (a, b) { return (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || a.due - b.due; }).map(function (f) { return followRow(f, now); }));
       html = '<p class="muted lstinfo">' + res.length + ' result' + (res.length === 1 ? '' : 's') + ' for “' + esc(lstQ.trim()) + '” in every list</p>' + (res.length ? res.join('') : '<p class="muted">Nobody matches. Clear the box to go back to the tabs.</p>');
     } else if (lstTab === 'due') {
-      var act = TSA.followDue(now);
+      var act = sortLst(TSA.followDue(now));
       html = act.length ? act.map(function (f) { return followRow(f, now); }).join('') : '<p class="muted">Nothing due now. 🎉 Follow-ups from every stage show up here when their day comes.</p>';
     } else if (lstTab === 'new') {
       var ne = TSA.newVideoEntries().map(function (x) { return { x: x, t: TSA.newVideos(x)[0].published }; }).sort(function (a, b) { return b.t - a.t; });
       html = ne.length ? ne.map(function (o) { var isT = !o.x.stage; return isT ? todoRow(o.x) : followRow(o.x, now); }).join('') : '<p class="muted">No new videos from the creators in your lists. ' + (TSA.feedChecked() ? '' : 'Install the <b>Timer New Videos</b> script and press 🎬 Check videos.') + '</p>';
     } else if (lstTab === 'fav') {
-      var fv = td.filter(function (x) { return x.fav; }).map(function (x) { return todoRow(x); }).concat(fl.filter(function (x) { return x.fav; }).sort(function (a, b) { return (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || a.due - b.due; }).map(function (f) { return followRow(f, now); }));
+      var fv = sortLst(td.filter(function (x) { return x.fav; }).concat(fl.filter(function (x) { return x.fav; }))).map(function (x) { return x.stage ? followRow(x, now) : todoRow(x); });
       html = fv.length ? fv.join('') : '<p class="muted">No favorites yet. Press ☆ on a creator to add one.</p>';
     } else if (lstTab === 'todo') {
       html = '<form id="todoForm" class="todoform"><input id="tdName" type="text" maxlength="120" placeholder="Name"><input id="tdUrl" type="text" maxlength="300" placeholder="Channel link"><input id="tdNote" type="text" maxlength="1000" placeholder="Note (optional)"><select id="tdSrc" aria-label="Source"><option value="">Source (auto)</option>' + TSA.pipeSources().map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '</select><button class="primary" type="submit">Add</button></form>' +
-        (td.length ? td.map(todoRow).join('') : '<p class="muted">Nobody on the list. The YouTube userscript adds channels here, or add one above.</p>');
+        (td.length ? sortLst(td).map(todoRow).join('') : '<p class="muted">Nobody on the list. The YouTube userscript adds channels here, or add one above.</p>');
     } else {
-      var list = fl.filter(function (f) { return inTab(f, lstTab); }).sort(function (a, b) { return (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || (a.status === 'active' ? a.due - b.due : (b.log[b.log.length - 1] || b.started) - (a.log[a.log.length - 1] || a.started)); });
+      var list = sortLst(fl.filter(function (f) { return inTab(f, lstTab); }));
       html = list.length ? list.map(function (f) { return followRow(f, now); }).join('') : '<p class="muted">Nobody in ' + esc((STAGE_TABS.filter(function (t) { return t[0] === lstTab; })[0] || ['', ''])[1]) + ' yet.</p>';
     }
     var key = q ? 'q:' + q : lstTab;
@@ -672,6 +682,7 @@
       if (t.hasAttribute('data-go')) { TSA.alarmStop(); TSA.switchTo('work'); S = TSA.get(); renderAll(); showNotice('Switched to Work ✓'); }
     });
     var open = function (tab) { var wasOpen = $('lstDlg').open; tab = tab === 'follow' ? 'due' : tab === 'done' ? 'D' : tab; if (tab) { lstTab = tab; lstQ = ''; $('lstSearch').value = ''; } lastLstHtml = ''; paintLists(); if (!$('lstDlg').open) { $('lstDlg').showModal(); var hh = $('lstDlg').querySelector('h2'); if (hh) { hh.setAttribute('tabindex', '-1'); hh.focus({ preventScroll: true }); } } if (!wasOpen) askWork(); };
+    $('lstSort').value = lstSort; $('lstSort').addEventListener('change', function () { lstSort = this.value; try { localStorage.setItem('tsa2_lstsort', lstSort); } catch (e) {} lastLstHtml = ''; paintLists(); });
     $('lstSearch').addEventListener('input', function () { lstQ = this.value; paintLists(); });
     $('lstSearch').addEventListener('keydown', function (e) { if (e.key === 'Escape' && this.value) { e.stopPropagation(); e.preventDefault(); this.value = ''; lstQ = ''; paintLists(); } });
     b.addEventListener('click', function () { open(); });
@@ -881,7 +892,7 @@
     }
     function stageLogOf(f) { return f.stage === 'A' ? f.log : f.stage === 'B' ? f.logB : f.logC; }
     /* 🎬 videos of this creator: collapsed by default; new ones first (green dot), then the latest 3 older (greyed) */
-    var vidsOpen = false, ytOpen = false;
+    var vidsOpen = false, ytOpen = false, emOpen = false, nFocus = false;
     function paintVids(x) {
       var box = $('linksVids'); if (!box) return; var all = TSA.videosFor(x);
       if (!all.length) { box.innerHTML = ''; return; }
@@ -917,11 +928,13 @@
         var isYt = hasUrl && /(^|\.)youtube\.com$|(^|\.)youtu\.be$/i.test(hostOf(x.url)), pic = TSA.picFor(x), letter = (x.name || x.url || '?').replace(/^\W+/, '').charAt(0).toUpperCase() || '?';
         var nv = TSA.newVideos(x).length, hasMore = !!(x.note || TSA.videosFor(x).length);
         ytHtml = '<div class="ytcard"><div class="linkrow gmrow ytrow" data-virtual="1"><span class="av ytav" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span>' +
-          '<div class="lkmain"><b>' + esc(x.name || x.url || 'Creator') + '</b>' + (hasUrl ? '<div class="muted ytpre">' + favImg(isYt ? 'youtube.com' : hostOf(x.url)) + ' ' + esc(String(x.url).replace(/^https?:\/\/(www\.)?/i, '')) + '</div>' : '') + '</div>' +
+          '<div class="lkmain"><b>' + esc(x.name || x.url || 'Creator') + '</b>' + (hasUrl ? (x.stage ? '<div class="muted">📤 Last message sent ' + agoLbl(TSA.lastSentAt(x)) + '</div>' : '') + '<div class="muted ytpre">' + favImg(isYt ? 'youtube.com' : hostOf(x.url)) + ' ' + esc(String(x.url).replace(/^https?:\/\/(www\.)?/i, '')) + '</div>' : '') + '</div>' +
           '<div class="lbtns">' + (hasUrl ? '<a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (isYt ? 'Open ↗' : 'Open ↗') + '</a><button type="button" class="ghost" data-yt-copy="1" title="Copy the channel link">Copy</button>' : '') + '</div></div>' +
-          '<div class="ytmorebar"><button type="button" class="ghost detb' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Emails and notes about this creator">' + (ytOpen ? '▾' : '▸') + ' Notes &amp; emails</button>' +
+          '<div class="ytmorebar"><button type="button" class="ghost detb' + (emOpen ? ' on' : '') + '" data-em-more="1" aria-expanded="' + emOpen + '" title="Emails of this creator">' + (emOpen ? '▾' : '▸') + ' ✉️ Emails' + (TSA.emailsOf(x).length ? ' · ' + TSA.emailsOf(x).length : '') + '</button>' +
+          '<button type="button" class="ghost detb' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Notes about this creator">' + (ytOpen ? '▾' : '▸') + ' 📝 Notes' + (TSA.noteUnseen(x) ? ' · <b>new</b>' : '') + '</button>' +
           (TSA.videosFor(x).length ? '<button type="button" class="ghost detb' + (vidsOpen ? ' on' : '') + '" data-vids-toggle="1" aria-expanded="' + vidsOpen + '" title="Latest videos of this creator">' + (vidsOpen ? '▾' : '▸') + ' Videos' + (nv ? ' · <b>' + nv + ' new</b>' : '') + '</button>' : '') + '</div>' +
-          (ytOpen ? '<div class="ytmore"><div class="ytemail"><span class="muted">✉️ Emails</span> ' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div>' + noteChecks(x.note, x.noteDone, 'data-nl') + '<textarea id="lkLeadNote" class="lkleadnote" rows="3" maxlength="1000" placeholder="📝 Notes about this creator, one line each (saved as you type)" aria-label="Notes about this creator">' + esc(x.note || '') + '</textarea></div>' : '') + '<div id="linksVids"></div></div>';
+          (emOpen ? '<div class="ytmore"><div class="ytemail">' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div></div>' : '') +
+          (ytOpen ? '<div class="ytmore">' + noteRows(x) + '</div>' : '') + '<div id="linksVids"></div></div>';
       }
       var hasAi = cs.some(function (c) { return c.kind === 'chat'; });
       var aiHtml = hasAi ? '' : '<div class="airow">' +
@@ -943,12 +956,18 @@
       if (keepNote && $('lkLeadNote')) { var lt = $('lkLeadNote'); lt.value = keepNote.v; lt.focus(); try { lt.setSelectionRange(keepNote.a, keepNote.b); } catch (e) {} }
       paintVids(x);
     }
+    function noteRows(x) {   // one row per note line: checkbox, editable text, remove; a last row adds a new line
+      var d = x.noteDone || [], out = '';
+      String(x.note || '').split('\n').forEach(function (l, i) { var t = l.trim(); if (!t) return;
+        out += '<div class="nrow' + (d.indexOf(t) >= 0 ? ' dn' : '') + '"><input type="checkbox" data-nl="' + i + '"' + (d.indexOf(t) >= 0 ? ' checked' : '') + ' title="Seen"><input type="text" class="nrt" data-nedit="' + i + '" maxlength="500" value="' + esc(t) + '" aria-label="Note"><button type="button" class="emx" data-ndel="' + i + '" title="Remove this note" aria-label="Remove note">✕</button></div>'; });
+      return '<div class="nlist2">' + out + '<div class="nrow"><span></span><input type="text" class="nrt" id="lkNoteNew" maxlength="500" placeholder="add a note… (Enter)" aria-label="Add a note"></div></div>';
+    }
     function noteChecks(text, done, attr) {   // one checkbox per note line; checked lines stay visible (just dimmed)
       var ls = String(text || '').split('\n'), d = done || [], out = '', k = (' ' + attr).indexOf(' data-nl') >= 0 ? attr : attr + ' data-nl';
       ls.forEach(function (l, i) { l = l.trim(); if (!l) return; out += '<label class="noteok nl' + (d.indexOf(l) >= 0 ? ' dn' : '') + '"><input type="checkbox" ' + k + '="' + i + '"' + (d.indexOf(l) >= 0 ? ' checked' : '') + '> <span>' + esc(l) + '</span></label>'; });
       return out ? '<div class="nlist">' + out + '</div>' : '';
     }
-    function openLinks(id, expand) { linksFor = id; linkEdit = ''; vidsOpen = expand === 'vids'; var lx = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === id; })[0]; ytOpen = expand === 'notes' || !!(lx && TSA.noteUnseen(lx)); $('lkMsg').textContent = ''; paintLinks(); if (!$('linksDlg').open) $('linksDlg').showModal(); }
+    function openLinks(id, expand) { linksFor = id; linkEdit = ''; vidsOpen = expand === 'vids'; var lx = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === id; })[0]; ytOpen = expand === 'notes' || !!(lx && TSA.noteUnseen(lx)); emOpen = false; $('lkMsg').textContent = ''; paintLinks(); if (!$('linksDlg').open) $('linksDlg').showModal(); }
     var em = /#edit=([\w-]+)/.exec(location.hash);   // the ✏️ button of the Outreach page
     if (em) { openEdit(em[1]); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
     var lm = /[?&]links=([^&]+)/.exec(location.search);   // the 📁 Links button of the YouTube pill
@@ -960,6 +979,8 @@
     }
     $('linksBody').addEventListener('click', function (e) {
       if (e.target.closest('[data-yt-more]')) { ytOpen = !ytOpen; paintLinks(); return; }
+      if (e.target.closest('[data-em-more]')) { emOpen = !emOpen; paintLinks(); return; }
+      var nd = e.target.closest('[data-ndel]'); if (nd && linksFor) { var nl = noteLinesRaw(); nl.splice(+nd.dataset.ndel, 1); TSA.setLeadNote(linksFor, nl.join('\n')); S = TSA.get(); lastLstHtml = ''; paintLinks(); return; }
       var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!x) return;
       var t = e.target.closest('button');
       if (t && t.dataset.vidsToggle) { vidsOpen = !vidsOpen; paintLinks(); return; }
@@ -980,8 +1001,14 @@
     var linksOf = function () { var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; return x ? TSA.chatsOf(x) : []; };
     $('linksClose').addEventListener('click', function () { $('linksDlg').close(); });
     $('linksDlg').addEventListener('close', function () { linksFor = ''; linkEdit = ''; lastLstHtml = ''; renderFollow(); });
+    function noteLinesRaw() { var lx = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; return String((lx && lx.note) || '').split('\n'); }
     $('linksDlg').addEventListener('change', function (e) {
       var t = e.target; if (!linksFor) return;
+      if (t.id === 'lkNoteNew' || (t.dataset && t.dataset.nedit != null && t.dataset.nedit !== '')) {
+        var nl = noteLinesRaw(), v = t.value.replace(/\s+/g, ' ').trim();
+        if (t.id === 'lkNoteNew') { if (!v) return; nl.push(v); nFocus = true; } else { if (v) nl[+t.dataset.nedit] = v; else nl.splice(+t.dataset.nedit, 1); }
+        TSA.setLeadNote(linksFor, nl.join('\n')); S = TSA.get(); lastLstHtml = ''; paintLinks(); if (nFocus && $('lkNoteNew')) $('lkNoteNew').focus(); nFocus = false; return;
+      }
       if (t.dataset.nl != null && t.dataset.nl !== '') {
         var ix = +t.dataset.nl;
         if (t.dataset.lkNl) { TSA.setNoteLine(linksFor, ix, t.checked, t.dataset.lkNl); } else { TSA.setNoteLine(linksFor, ix, t.checked); }
