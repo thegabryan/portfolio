@@ -732,3 +732,11 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .linksdlg .nlist { display: grid; gap: 2px; margin: 4px 0; }
 .linksdlg .noteok.nl { align-items: flex-start; font-size: 13px; color: inherit; }
 .linksdlg .noteok.nl.dn { opacity: .55; text-decoration: line-through; }
+
+.linksdlg .nlist2 { display: grid; gap: 4px; margin: 4px 0; }
+.linksdlg .nrow { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; }
+.linksdlg .nrow .nrt { width: 100%; box-sizing: border-box; }
+.linksdlg .nrow.dn .nrt { opacity: .55; text-decoration: line-through; }
+
+.lstsortrow { margin: 0 0 6px; font-size: 12px; text-align: right; }
+.lastsent { color: var(--muted, #888); }
