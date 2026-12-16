@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.10
+// @version      2.11
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -55,7 +55,7 @@
   const K = {
     state: P + 'state:v1', sent: P + 'sent:v1', outbox: P + 'outbox:v1', pos: P + 'pos:v1',
     sites: P + 'sites:v1', sitesAt: P + 'sites-at:v1', snooze: P + 'snooze:v1', cmd: P + 'cmd:v1',
-    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1'
+    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1', aip: P + 'ai-pending:v1'
   };
   const META = {
     work: ['💼', 'Work'], paused: ['⏸️', 'Paused'], workflow: ['🛠️', 'Workflow'],
@@ -154,6 +154,12 @@
       set(K.chatq, (Array.isArray(get(K.chatq, [])) ? get(K.chatq, []) : []).filter(q => q && q.qid !== m.qid));
     });
     setInterval(deliverChats, 2000);
+    // the timer page says "an AI chat is about to be started for this creator": remembered (here only) for 30 minutes
+    window.addEventListener('message', e => {
+      const m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'page' || m.type !== 'ai-pending' || !m.id || !m.host) return;
+      set(K.aip, { id: String(m.id), host: String(m.host), ts: Date.now() });
+    });
     // channels added from the pill ("Add this page as a channel"): sent to the page as a lead (to reach out / outreached) with their source
     const addPosted = {};
     const deliverAdds = () => {
@@ -635,6 +641,15 @@
       for (const c of list) if (c.id === ch.id) c.chats = op === 'remove' ? (c.chats || []).filter(u => norm(u) !== norm(here)) : [...(c.chats || []), here];
       set(K.chans, list);
     };
+    // a new AI chat (Claude / ChatGPT / Gemini) opened from the timer's AI button gets linked to that creator once it has its own address
+    const AI_CHAT = { 'claude.ai': /^\/chat\/[\w-]{8,}/, 'chatgpt.com': /^\/c\/[\w-]{8,}/, 'gemini.google.com': /^\/app\/[\w-]{8,}/ };
+    setInterval(() => {
+      const p = get(K.aip, null); if (!p || !p.id) return;
+      if (Date.now() - (p.ts || 0) > 30 * 60 * 1000) { set(K.aip, null); return; }
+      const re = AI_CHAT[location.hostname]; if (!re || location.hostname !== p.host || !re.test(location.pathname)) return;
+      const ch = channels().find(c => c.id === p.id); set(K.aip, null);
+      if (ch && !linkedTo().some(c => c.id === ch.id)) queueChat('add', ch);
+    }, 1500);
     let chatFilter = '', chatTab = '', addOpen = false, addMsg = '', draft = null;
     const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';

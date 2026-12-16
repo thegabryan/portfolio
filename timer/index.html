@@ -938,7 +938,7 @@
       }
       var hasAi = cs.some(function (c) { return c.kind === 'chat'; });
       var aiHtml = hasAi ? '' : '<div class="airow">' +
-        [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
+        [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" data-ai="' + a[2] + '" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach (the new chat is linked to this creator by the Capsule script)">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
       cs = cs.filter(function (c) { return c.kind === 'chat'; }).concat(cs.filter(function (c) { return c.kind !== 'chat'; }));   // AI chats first
       var keepNote = ln; $('linksBody').innerHTML = ytHtml + aiHtml + gmHtml + (cs.length ? cs.map(function (c) {
         var ic = TSA.linkIcon(c), em = TSA.KIND_EMOJI[c.kind] || '🔗';
@@ -978,6 +978,7 @@
       try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
     }
     $('linksBody').addEventListener('click', function (e) {
+      var aib = e.target.closest('[data-ai]'); if (aib && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: aib.dataset.ai }, location.origin);   // the link still opens normally
       if (e.target.closest('[data-yt-more]')) { ytOpen = !ytOpen; paintLinks(); return; }
       if (e.target.closest('[data-em-more]')) { emOpen = !emOpen; paintLinks(); return; }
       var nd = e.target.closest('[data-ndel]'); if (nd && linksFor) { var nl = noteLinesRaw(); nl.splice(+nd.dataset.ndel, 1); TSA.setLeadNote(linksFor, nl.join('\n')); S = TSA.get(); lastLstHtml = ''; paintLinks(); return; }
