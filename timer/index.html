@@ -937,7 +937,7 @@
       }
       var hasAi = cs.some(function (c) { return c.kind === 'chat'; });
       var aiHtml = hasAi ? '' : '<div class="airow">' +
-        [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" data-ai="' + a[2] + '" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach (the new chat is linked to this creator by the Capsule script)">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
+        [['Claude', 'https://claude.ai/new', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" data-ai="' + a[2] + '" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach (the Capsule script sends a short hi and links the new chat to this creator)">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
       cs = cs.filter(function (c) { return c.kind === 'chat'; }).concat(cs.filter(function (c) { return c.kind !== 'chat'; }));   // AI chats first
       var keepNote = ln; $('linksBody').innerHTML = ytHtml + aiHtml + gmHtml + (cs.length ? cs.map(function (c) {
         var ic = TSA.linkIcon(c), em = TSA.KIND_EMOJI[c.kind] || '🔗';

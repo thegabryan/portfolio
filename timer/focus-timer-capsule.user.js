@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.11
+// @version      2.12
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -158,7 +158,7 @@
     window.addEventListener('message', e => {
       const m = e.data;
       if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'page' || m.type !== 'ai-pending' || !m.id || !m.host) return;
-      set(K.aip, { id: String(m.id), host: String(m.host), ts: Date.now() });
+      set(K.aip, { id: String(m.id), host: String(m.host), ts: Date.now(), send: 1 });
     });
     // channels added from the pill ("Add this page as a channel"): sent to the page as a lead (to reach out / outreached) with their source
     const addPosted = {};
@@ -650,6 +650,37 @@
       const ch = channels().find(c => c.id === p.id); set(K.aip, null);
       if (ch && !linkedTo().some(c => c.id === ch.id)) queueChat('add', ch);
     }, 1500);
+    // ...and a short generic first message is typed and sent for you, so the chat exists (nothing about the creator is sent)
+    const AI_BOX = {
+      'claude.ai': ['div[contenteditable="true"].ProseMirror', 'div[contenteditable="true"][aria-label*="prompt" i]', 'fieldset div[contenteditable="true"]'],
+      'chatgpt.com': ['#prompt-textarea', 'div[contenteditable="true"].ProseMirror', 'textarea[name="prompt-textarea"]'],
+      'gemini.google.com': ['rich-textarea .ql-editor', 'div.ql-editor[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]']
+    };
+    const AI_SEND = {
+      'claude.ai': ['button[aria-label="Send message" i]', 'button[aria-label="Send Message"]'],
+      'chatgpt.com': ['button[data-testid="send-button"]', 'button[aria-label="Send prompt" i]'],
+      'gemini.google.com': ['button[aria-label="Send message" i]', 'button.send-button', 'button[mattooltip="Send message" i]']
+    };
+    const AI_TEXT = 'Hi, this is only to start a chat. No need to answer.';
+    let aiSending = false;
+    const aiAutoSend = async () => {
+      const p = get(K.aip, null); if (aiSending || !p || !p.send || location.hostname !== p.host || !AI_BOX[location.hostname]) return;
+      if (AI_CHAT[location.hostname].test(location.pathname)) return;   // already a chat
+      if (Date.now() - (p.ts || 0) > 90 * 1000) { set(K.aip, { ...p, send: 0 }); return; }
+      aiSending = true;
+      try {
+        const pick = list => { for (const q of list) { const e = document.querySelector(q); if (e && e.offsetParent !== null) return e; } return null; };
+        let box = null; for (let i = 0; i < 30 && !box; i++) { box = pick(AI_BOX[location.hostname]); if (!box) await new Promise(r => setTimeout(r, 700)); }
+        if (!box) return;   // not ready (login page, still loading): do nothing
+        set(K.aip, { ...get(K.aip, p), send: 0 });   // only one try
+        box.focus();
+        if (box.tagName === 'TEXTAREA') { box.value = AI_TEXT; box.dispatchEvent(new Event('input', { bubbles: true })); }
+        else { document.execCommand('selectAll', false); if (!document.execCommand('insertText', false, AI_TEXT)) { box.textContent = AI_TEXT; box.dispatchEvent(new InputEvent('input', { bubbles: true, data: AI_TEXT, inputType: 'insertText' })); } }
+        let btn = null; for (let i = 0; i < 20 && !btn; i++) { await new Promise(r => setTimeout(r, 500)); const b = pick(AI_SEND[location.hostname]); if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') btn = b; }
+        if (btn) btn.click();
+      } finally { aiSending = false; }
+    };
+    setInterval(() => { aiAutoSend().catch(() => { aiSending = false; }); }, 2000);
     let chatFilter = '', chatTab = '', addOpen = false, addMsg = '', draft = null;
     const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
