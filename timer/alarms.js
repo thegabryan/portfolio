@@ -181,6 +181,11 @@
       trk = [oc, fc];
     }
     /* 🎬 toast: a card under the header for every creator who just posted (stays until closed) */
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-tx]'); if (!b) return;
+      e.preventDefault();
+      window.open('https://www.youtube.com/watch?v=' + encodeURIComponent(b.dataset.tx) + '#ytc-auto=transcript', 'ytc-transcript', 'popup,width=520,height=420');
+    });
     var tbox = null;
     var esc2 = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     function showToast(g) {
@@ -192,10 +197,11 @@
         g.videos.slice(0, 2).map(function (v) { return '<a class="vttitle" href="https://www.youtube.com/watch?v=' + v.id + '" target="_blank" rel="noopener" data-one="' + v.id + '">' + esc2(v.title || v.id) + '</a>'; }).join('') +
         (g.videos.length > 2 ? '<div class="muted">+ ' + (g.videos.length - 2) + ' more</div>' : '') +
         '<div class="vtbtns"><a class="ghost vtbtn" href="https://www.youtube.com/watch?v=' + v0.id + '" target="_blank" rel="noopener" data-open="1">▶ Open video</a>' +
-        '<button type="button" class="ghost vtbtn" data-links="1">📁 Open Links</button><button type="button" class="ghost vtbtn" data-seen="1">✓ Mark seen</button></div></div>';
+        '<button type="button" class="ghost vtbtn" data-tx="' + v0.id + '" title="Opens a small window, saves only the transcript as .txt, then closes">📝 Transcript</button><button type="button" class="ghost vtbtn" data-links="1">📁 Open Links</button><button type="button" class="ghost vtbtn" data-seen="1">✓ Mark seen</button></div></div>';
       el.addEventListener('click', function (e) {
         var t = e.target.closest('a,button'); if (!t) return;
         if (t.classList.contains('vx')) { el.remove(); return; }
+        if (t.dataset.tx) return;   // handled by the page-wide transcript handler
         if (t.dataset.one) { TSA.markVideoSeen(t.dataset.one); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); return; }
         if (t.dataset.open) { TSA.markVideoSeen(v0.id); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); el.remove(); return; }   // the link opens the newest video
         if (t.dataset.seen) { TSA.feedSeenNow(g.id); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); el.remove(); return; }    // all this creator's new videos
