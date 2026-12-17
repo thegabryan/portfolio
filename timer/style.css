@@ -763,3 +763,6 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .linksdlg .lbtns [data-lk-act="ni"] { border-color: #d64545; background: rgba(214,69,69,.13); }
 .linksdlg .lbtns [data-lk-act="stop"] { border-color: #e8832a; background: rgba(232,131,42,.13); }
 .linksdlg .lbtns [data-lk-act="react"] { border-color: #2a7de1; }
+.linksdlg .tbsp { flex: 1; }
+.minipop { max-width: 360px; }
+.minipop label { display: grid; gap: 4px; margin: 6px 0; }
