@@ -471,7 +471,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 <script type="text/plain" id="userscriptSrc">// ==UserScript==
 // @name         🟨 Make Highlights & Notes
 // @namespace    local.make-highlights-notes
-// @version      3.1
+// @version      3.3
 // @description  Highlight selected text, attach notes, and browse, search, import, and export notes across pages. Works on single-page apps like YouTube. Can send notes to your Url Notes site.
 // @match        *://*/*
 // @run-at       document-idle
@@ -1076,6 +1076,17 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     #all-notes-actions .small {
       margin: 0;
     }
+
+    #float-add {
+      display: none;
+      position: fixed;
+      color: #222;
+      background: #ffe66d;
+      border: 1px solid #d9c24a;
+      box-shadow: 0 3px 12px rgba(0,0,0,.25);
+      white-space: nowrap;
+      pointer-events: auto;
+    }
   `;
   shadow.appendChild(uiStyle);
 
@@ -1141,7 +1152,18 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   const heading = document.createElement('h3');
   heading.textContent = 'Highlights & notes';
 
-  panelHeader.append(panelGrab, hideButton, heading);
+  function makeCloseButton() {
+    const button = document.createElement('button');
+    button.className = 'icon-button toggle-button';
+    button.type = 'button';
+    button.textContent = '×';
+    button.title = 'Close (Alt+Shift+H or click a highlight to reopen)';
+    button.setAttribute('aria-label', 'Close highlights and notes');
+    button.addEventListener('click', () => closeInterface());
+    return button;
+  }
+
+  panelHeader.append(panelGrab, hideButton, heading, makeCloseButton());
   panel.appendChild(panelHeader);
 
   const hint = document.createElement('div');
@@ -1258,7 +1280,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   pillSendButton.title = 'Send the selection and a note to your Url Notes site (Alt+Shift+N)';
   pillSendButton.setAttribute('aria-label', 'Send to Url Notes site');
 
-  pill.append(pillGrab, showButton, pillAddButton, pillAllNotesButton, pillSendButton);
+  pill.append(pillGrab, showButton, pillAddButton, pillAllNotesButton, pillSendButton, makeCloseButton());
 
   const allNotesPanel = document.createElement('aside');
   allNotesPanel.id = 'all-notes';
@@ -1345,7 +1367,18 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     allNotesEmpty
   );
 
-  shadow.append(panel, pill, allNotesPanel);
+  // Small "Add note" button that appears next to the mouse after selecting text.
+  const floatAddButton = document.createElement('button');
+  floatAddButton.id = 'float-add';
+  floatAddButton.type = 'button';
+  floatAddButton.textContent = '+ Note';
+  floatAddButton.title = 'Add a note to the selected text';
+
+  shadow.append(panel, pill, allNotesPanel, floatAddButton);
+
+  function hideFloatButton() {
+    floatAddButton.style.display = 'none';
+  }
 
   function placeAt(element, left, top) {
     const rect = element.getBoundingClientRect();
@@ -2500,6 +2533,96 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     }
   }
 
+  function closeInterface() {
+    hideFloatButton();
+    host.style.display = 'none';
+    allNotesPanel.style.display = 'none';
+    interfaceActive = false;
+    pendingRange = null;
+  }
+
+  // ---------------------------------------------------------------------
+  // Clickable highlights. CSS highlights get no events of their own, so the
+  // pointer position is compared with each highlight's boxes.
+  // ---------------------------------------------------------------------
+
+  const CONTROLS = 'a[href], button, input, textarea, select, label, summary, [role="button"], [role="link"], [contenteditable]:not([contenteditable="false"])';
+
+  function annotationAt(event) {
+    const target = event.target;
+    // Links and buttons keep their normal behavior.
+    if (!(target instanceof Element) || target === host || target.closest(CONTROLS)) return null;
+
+    let found = null;
+
+    for (const item of annotations) {
+      const range = item.range;
+      if (!range) continue;
+
+      const container = range.commonAncestorContainer;
+      if (!target.contains(container) && !container.contains(target)) continue;
+
+      const hit = Array.from(range.getClientRects()).some(rect =>
+        event.clientX >= rect.left && event.clientX <= rect.right &&
+        event.clientY >= rect.top && event.clientY <= rect.bottom
+      );
+
+      // With overlapping highlights, the shortest one wins.
+      if (hit && (!found || item.text.length < found.text.length)) found = item;
+    }
+
+    return found;
+  }
+
+  function showAnnotation(item) {
+    host.style.display = 'block';
+    if (pill.style.display === 'flex') showPanel();
+    panel.style.display = 'block';
+    interfaceActive = true;
+    renderAnnotations();
+
+    const row = itemsEl.children[renderedOrder.indexOf(item)];
+    if (!row) return;
+
+    panel.scrollTop = row.offsetTop - 8;
+    row.animate([{ background: '#ffe66d' }, { background: '#f0f7ff' }], { duration: 1200 });
+  }
+
+  document.addEventListener('click', event => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    // Dragging to select text is not a click on a highlight.
+    if (String(window.getSelection() || '')) return;
+
+    const item = annotationAt(event);
+    if (item) showAnnotation(item);
+  }, true);
+
+  // Show a pointer cursor over highlights (checked at most once per frame).
+  let hovered = null;
+  let previousCursor = '';
+  let hoverEvent = null;
+
+  document.addEventListener('mousemove', event => {
+    if (!annotations.length) return;
+
+    const waiting = hoverEvent;
+    hoverEvent = { target: event.target, clientX: event.clientX, clientY: event.clientY };
+    if (waiting) return;
+
+    requestAnimationFrame(() => {
+      const next = annotationAt(hoverEvent) ? hoverEvent.target : null;
+      hoverEvent = null;
+      if (next === hovered) return;
+
+      if (hovered) hovered.style.cursor = previousCursor;
+      hovered = next;
+      if (hovered) {
+        previousCursor = hovered.style.cursor;
+        hovered.style.cursor = 'pointer';
+      }
+    });
+  }, { passive: true });
+
   function openInterface(passedRange) {
     handleNavigation();
 
@@ -2525,10 +2648,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     const isOpen = host.style.display !== 'none';
 
     if (isOpen && !selectedRange) {
-      host.style.display = 'none';
-      allNotesPanel.style.display = 'none';
-      interfaceActive = false;
-      pendingRange = null;
+      closeInterface();
       return;
     }
 
@@ -2574,14 +2694,42 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   }
 
   document.addEventListener('selectionchange', () => {
-    if (interfaceActive) updateSelectionRange();
+    if (!interfaceActive) return;
+    updateSelectionRange();
+    if (!pendingRange) hideFloatButton();
   });
 
-  document.addEventListener('pointerup', () => {
+  // Show the button only while the panel is open or minimized.
+  document.addEventListener('pointerup', event => {
+    const { target, clientX, clientY, button } = event;
+
     setTimeout(() => {
-      if (interfaceActive) updateSelectionRange();
+      if (!interfaceActive) return;
+      updateSelectionRange();
+      if (target === host || button !== 0) return;
+
+      if (!pendingRange) {
+        hideFloatButton();
+        return;
+      }
+
+      floatAddButton.style.display = 'block';
+      placeAt(floatAddButton, clientX + 10, clientY + 12);
     }, 30);
   }, true);
+
+  document.addEventListener('pointerdown', event => {
+    if (event.target !== host) hideFloatButton();
+  }, true);
+
+  // The button would drift away from the text when the page scrolls.
+  window.addEventListener('scroll', hideFloatButton, { capture: true, passive: true });
+
+  floatAddButton.addEventListener('mousedown', event => event.preventDefault());
+  floatAddButton.addEventListener('click', () => {
+    hideFloatButton();
+    addNoteToCurrentSelection(floatAddButton);
+  });
 
   // YouTube navigation events, plus history navigation for other SPAs.
   document.addEventListener('yt-navigate-finish', () => {
