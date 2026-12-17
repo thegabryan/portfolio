@@ -503,7 +503,7 @@
   var dayLbl = function (ms) { return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
   var leadHtml = function (f) {
     var pic = TSA.picFor(f), letter = (f.name || f.url || '?').replace(/^\W+/, '').charAt(0).toUpperCase() || '?';
-    return '<div class="lwho"><span class="av" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span><div class="lname"><b>' + linkify(f.name || f.url) + '</b>' + (f.name && f.url ? ' <span class="muted">' + linkify(f.url) + '</span>' : '') + '</div></div>';
+    return '<div class="lwho"><span class="av" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span><div class="lname"><b>' + linkify(f.name || f.url) + '</b>' + (TSA.emailsOf(f).length ? ' <span class="hasem" title="Email saved: ' + esc(TSA.emailsOf(f).join(', ')) + '">✉️</span>' : '') + (f.name && f.url ? ' <span class="muted">' + linkify(f.url) + '</span>' : '') + '</div></div>';
   };
   function renderFollow() {
     var now = Date.now(), due = TSA.followDue(now), todo = TSA.todoList().length;
@@ -574,7 +574,7 @@
     var star = '<button type="button" class="ghost favb' + (x.fav ? ' on' : '') + '" data-fav="' + x.id + '" title="' + (x.fav ? 'Favorite: click to remove' : 'Mark as favorite (style and notifications only; the order does not change)') + '" aria-pressed="' + !!x.fav + '">' + (x.fav ? '⭐' : '☆') + '</button>';
     return '<div class="lrow lrow2' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + (flashId === x.id ? ' lflash' : '') + '" data-id="' + esc(x.id) + '"><div class="lmain">' + leadHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div><div class="lrest">' + muted + '</div></div>';
   }
-  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['wait', '⏳ Revisit later'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested']];
+  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested'], ['wait', '⏳ Revisit later']];
   var FILTER_TABS = { 'new': 1, fav: 1 };   // shown in their own thin row above the process tabs
   var lstQ = '', flashId = '', lstSort = 'new';
   try { lstSort = localStorage.getItem('tsa2_lstsort') || 'new'; } catch (e) {}
@@ -850,10 +850,10 @@
       if (isTodo) html = b('primary', 'reach', 'Outreached ✓', 'You sent the first message: counts it as outreached today and starts the follow-up reminders (day 1, then every 2 days)') + b('ghost', 'todo-del', 'Remove', 'Remove from To reach out');
       else {
         var order = ['A', 'B', 'C', 'D'], at = order.indexOf(x.stage), L = x.stage === 'A' ? x.log : x.stage === 'B' ? x.logB : x.logC;
-        var stg = [['B', 'Replied ✓', 'They answered you. Moves to Replied and starts that stage\'s own follow-up reminders.'], ['C', 'Pitched ✓', 'You sent your offer or quote. Moves to Pitched and starts its follow-up reminders.'], ['D', 'Closed ✓', 'They said yes: the client is won. Moves to Closed and stops reminders.']];
+        var stg = [['B', '💬 Replied ✓', 'They answered you. Moves to Replied and starts that stage\'s own follow-up reminders.'], ['C', '📨 Pitched ✓', 'You sent your offer or quote. Moves to Pitched and starts its follow-up reminders.'], ['D', '🏆 Closed ✓', 'They said yes: the client is won. Moves to Closed and stops reminders.']];
         var btn = function (cls, key, label, title, off) { var on = key && TSA.undoOn(x, key); return '<button type="button" class="' + cls + (on ? ' lkon' : '') + '"' + (key ? ' data-lk-act="' + key + '"' : '') + (off && !on ? ' disabled style="opacity:.4;cursor:not-allowed"' : '') + ' title="' + esc(on ? 'Done. Click again to undo.' : title) + '">' + (on ? '✓ ' : '') + label + '</button>'; };
         var active = x.status === 'active';
-        html += btn('primary', 'done', 'Followed up', 'You sent a follow-up message now. Logs it and sets the next reminder (closes this popup).');
+        html += btn('primary', 'done', '📤 Followed up', 'You sent a follow-up message now. Logs it and sets the next reminder (closes this popup).');
         stg.forEach(function (g) {
           var passed = order.indexOf(g.g || g[0]) <= at;
           var un = TSA.undoOn(x, 'adv:' + g[0]); html += btn('ghost', passed && !un ? '' : 'adv:' + g[0], g[1], passed ? 'Already reached this stage (or beyond)' : g[2], passed && !un);
@@ -861,8 +861,8 @@
         html += btn('ghost', 'rx', '📥 They replied', 'They answered and you have not answered yet. Logs their reply (counted as a message received) and restarts the follow-up reminder from today.');
         html += btn('ghost', 'ex', '📥📤 They replied, I replied back', 'They answered and you answered back. Logs one exchange in this stage (counted in the stats) and restarts the follow-up reminder from today.');
         html += btn('ghost', 'mute', x.muteVids ? '🔕 New videos: off' : '🔔 New videos: on', x.muteVids ? 'New-video alerts are off for this creator. Click to turn them back on.' : 'You get alerts for this creator\'s new videos. Click to turn them off.');
-        if (active || TSA.undoOn(x, 'ni') || TSA.undoOn(x, 'stop')) html += btn('ghost', 'ni', 'Not interested', 'They said no (or never will). Stops reminders and moves to Not interested.', !!x.ni) + btn('ghost', 'stop', 'Stop', 'Stop the reminders for this creator without marking a reply. Reopen brings them back.');
-        else if (x.ni || x.status === 'stopped') html += btn('ghost', 'react', 'Reopen', 'Put it back into Follow-ups');
+        if (active || TSA.undoOn(x, 'ni') || TSA.undoOn(x, 'stop')) html += btn('ghost', 'ni', '🚫 Not interested', 'They said no (or never will). Stops reminders and moves to Not interested.', !!x.ni) + btn('ghost', 'stop', '⛔ Stop', 'Stop the reminders for this creator without marking a reply. Reopen brings them back.');
+        else if (x.ni || x.status === 'stopped') html += btn('ghost', 'react', '↩️ Reopen', 'Put it back into Follow-ups');
       }
       $('lkActions').innerHTML = html;
     }
@@ -958,7 +958,8 @@
     function noteRows(x) {   // one row per note line: checkbox, editable text, remove; a last row adds a new line
       var d = x.noteDone || [], out = '';
       String(x.note || '').split('\n').forEach(function (l, i) { var t = l.trim(); if (!t) return;
-        out += '<div class="nrow' + (d.indexOf(t) >= 0 ? ' dn' : '') + '"><input type="checkbox" data-nl="' + i + '"' + (d.indexOf(t) >= 0 ? ' checked' : '') + ' title="Seen"><input type="text" class="nrt" data-nedit="' + i + '" maxlength="500" value="' + esc(t) + '" aria-label="Note"><button type="button" class="emx" data-ndel="' + i + '" title="Remove this note" aria-label="Remove note">✕</button></div>'; });
+        var pm = /^\d{1,2} [A-Z][a-z]{2} \d{2}:\d{2} · /.exec(t), pre = pm ? pm[0] : '', shown = t.slice(pre.length);   // the time is kept but not shown (hover to see it)
+        out += '<div class="nrow' + (d.indexOf(t) >= 0 ? ' dn' : '') + '"><input type="checkbox" data-nl="' + i + '"' + (d.indexOf(t) >= 0 ? ' checked' : '') + ' title="Seen"><input type="text" class="nrt" data-nedit="' + i + '" data-pre="' + esc(pre) + '" maxlength="500" value="' + esc(shown) + '" title="' + esc(pre.replace(/ · $/, '')) + '" aria-label="Note"><button type="button" class="emx" data-ndel="' + i + '" title="Remove this note" aria-label="Remove note">✕</button></div>'; });
       return '<div class="nlist2">' + out + '<div class="nrow"><span></span><input type="text" class="nrt" id="lkNoteNew" maxlength="500" placeholder="add a note… (Enter)" aria-label="Add a note"></div></div>';
     }
     function noteChecks(text, done, attr) {   // one checkbox per note line; checked lines stay visible (just dimmed)
@@ -983,7 +984,7 @@
       var aib = e.target.closest('[data-ai]'); if (aib && linksFor) { aib.href = aib.href.split('#')[0] + '#ftc=' + encodeURIComponent(linksFor); } if (aib && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: aib.dataset.ai }, location.origin);   // the link still opens normally
       if (e.target.closest('[data-yt-more]')) { ytOpen = !ytOpen; paintLinks(); return; }
       if (e.target.closest('[data-em-more]')) { emOpen = !emOpen; paintLinks(); return; }
-      var nd = e.target.closest('[data-ndel]'); if (nd && linksFor) { var nl = noteLinesRaw(); nl.splice(+nd.dataset.ndel, 1); TSA.setLeadNote(linksFor, nl.join('\n')); S = TSA.get(); lastLstHtml = ''; paintLinks(); return; }
+      var nd = e.target.closest('[data-ndel]'); if (nd && linksFor) { var nl = noteLinesRaw(); nl.splice(+nd.dataset.ndel, 1); TSA.setLeadNote(linksFor, nl.join('\n')); S = TSA.get(); lastLstHtml = ''; var lq2 = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (lq2 && !TSA.noteUnseen(lq2)) ytOpen = false; paintLinks(); return; }
       var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!x) return;
       var t = e.target.closest('button');
       if (t && t.dataset.vidsToggle) { vidsOpen = !vidsOpen; paintLinks(); return; }
@@ -1009,13 +1010,14 @@
       var t = e.target; if (!linksFor) return;
       if (t.id === 'lkNoteNew' || (t.dataset && t.dataset.nedit != null && t.dataset.nedit !== '')) {
         var nl = noteLinesRaw(), v = t.value.replace(/\s+/g, ' ').trim();
-        if (t.id === 'lkNoteNew') { if (!v) return; nl.push(v); nFocus = true; } else { if (v) nl[+t.dataset.nedit] = v; else nl.splice(+t.dataset.nedit, 1); }
+        if (t.id === 'lkNoteNew') { if (!v) return; nl.push(v); nFocus = true; } else { if (v) nl[+t.dataset.nedit] = (t.dataset.pre || '') + v; else nl.splice(+t.dataset.nedit, 1); }
         TSA.setLeadNote(linksFor, nl.join('\n')); S = TSA.get(); lastLstHtml = ''; paintLinks(); if (nFocus && $('lkNoteNew')) $('lkNoteNew').focus(); nFocus = false; return;
       }
       if (t.dataset.nl != null && t.dataset.nl !== '') {
         var ix = +t.dataset.nl;
         if (t.dataset.lkNl) { TSA.setNoteLine(linksFor, ix, t.checked, t.dataset.lkNl); } else { TSA.setNoteLine(linksFor, ix, t.checked); }
-        S = TSA.get(); paintLinks();
+        S = TSA.get(); var lq = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!t.dataset.lkNl && lq && !TSA.noteUnseen(lq)) ytOpen = false;   // everything seen: fold the Notes dropdown
+        paintLinks();
       }
     });
     $('linksDlg').addEventListener('input', function (e) { if (e.target.id === 'lkLeadNote' && linksFor) { TSA.setLeadNote(linksFor, e.target.value); S = TSA.get(); } });

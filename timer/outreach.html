@@ -39,7 +39,7 @@
     <div class="head"><h2>Funnel and conversion by source</h2></div>
     <div id="funnel"></div>
     <div class="tblwrap"><table class="otbl" id="srcTbl"></table></div>
-    <p class="muted" style="margin:10px 0 0">Initiated (A) → Engaged (B) → Pitched (C) → Closed (D). Each number counts every lead that reached that stage or went past it. Conversion = the next stage ÷ the previous one; total close rate = Closed ÷ Initiated.</p>
+    <p class="muted" style="margin:10px 0 0">Initiated (you sent the first message) → Engaged (they replied) → Pitched (you sent an offer) → Closed (they said yes). Each number counts every lead that reached that stage or went past it, even if it has moved on since. Conversion = the next stage ÷ the previous one; total close rate = Closed ÷ Initiated.</p>
   </section>
 
   <section class="card">
@@ -115,8 +115,8 @@
     /* top cards */
     var card = function (k, v, s) { return '<div class="stat"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + esc(s) + '</div></div>'; };
     $('ostats').innerHTML =
-      card('Pre-initiated', N.pre, 'in “To reach out”') + card('Initiated (A)', N.A, 'waiting for an answer') + card('Engaged (B)', N.B, 'in conversation') +
-      card('Pitched (C)', N.C, 'offer on the table') + card('Closed (D)', N.D, 'clients') + card('Total close rate', pc(T.close), T.closed + ' of ' + T.init + ' initiated') +
+      card('Pre-initiated', N.pre, 'in “To reach out”') + card('Initiated', N.A, 'waiting for an answer') + card('Engaged', T.engaged, 'ever replied · ' + N.B + ' in conversation now') +
+      card('Pitched', N.C, 'offer on the table') + card('Closed', N.D, 'clients') + card('Total close rate', pc(T.close), T.closed + ' of ' + T.init + ' initiated') +
       card('Follow-ups due', P.due, P.due ? 'see below' : 'all caught up');
 
     /* due list */
@@ -139,7 +139,7 @@
     });
     $('msgCards').innerHTML = card('Messages sent', sent, 'first outreach + follow-ups + replies') + card('Messages received', got, 'their replies') + card('Replies per message sent', sent ? pc(got / sent) : '–', 'received ÷ sent');
     $('msgTbl').innerHTML = '<thead><tr><th>Stage</th><th>Follow-ups sent</th><th>Exchanges</th><th>After 0 follow-ups</th><th>After 1</th><th>After 2</th><th>After 3</th><th>After 4+</th></tr></thead><tbody>' +
-      ['A', 'B', 'C'].map(function (k) { return '<tr><td>' + { A: 'Initiated (A)', B: 'Engaged (B)', C: 'Pitched (C)' }[k] + '</td><td>' + fuS[k] + '</td><td>' + exS[k] + '</td>' + byS[k].map(function (n) { return '<td>' + n + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>';
+      ['A', 'B', 'C'].map(function (k) { return '<tr><td>' + { A: 'Initiated', B: 'Engaged', C: 'Pitched' }[k] + '</td><td>' + fuS[k] + '</td><td>' + exS[k] + '</td>' + byS[k].map(function (n) { return '<td>' + n + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>';
 
     /* funnel visual + per source table */
     var steps = [['Initiated', T.init], ['Engaged', T.engaged], ['Pitched', T.pitched], ['Closed', T.closed]], top = Math.max(1, T.init);
