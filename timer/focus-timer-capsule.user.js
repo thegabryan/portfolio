@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.16
+// @version      2.17
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -662,9 +662,9 @@
       'gemini.google.com': ['rich-textarea .ql-editor', 'div.ql-editor[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]']
     };
     const AI_SEND = {
-      'claude.ai': ['button[aria-label="Send message" i]', 'button[aria-label="Send Message"]'],
-      'chatgpt.com': ['button[data-testid="send-button"]', 'button[aria-label="Send prompt" i]'],
-      'gemini.google.com': ['button[aria-label="Send message" i]', 'button.send-button', 'button[mattooltip="Send message" i]']
+      'claude.ai': ['button[data-testid="chat-input-send"]', 'button[aria-label="Send message" i]'],
+      'chatgpt.com': ['button[data-testid="send-button"]', 'button[aria-label="Send"][type="submit"]', 'button[aria-label="Send prompt" i]'],
+      'gemini.google.com': ['button.mat-mdc-icon-button[aria-label="Send message" i]', 'button[aria-label="Send message" i]', 'button.send-button', 'button[mattooltip="Send message" i]']
     };
     const AI_TEXT = 'Hi, please just say hi back.';
     let aiSending = false;
@@ -685,6 +685,7 @@
         // the send button: the known selectors first, else any enabled "send" / submit button near the box; last resort: an Enter key press in the box
         const near = () => { let n = box; for (let up = 0; n && up < 7; up++, n = n.parentElement) { const b = [...n.querySelectorAll('button')].find(x => x.offsetParent !== null && !x.disabled && x.getAttribute('aria-disabled') !== 'true' && (/send|submit/i.test([x.getAttribute('aria-label'), x.getAttribute('data-testid'), x.title, x.getAttribute('mattooltip')].join(' ')) || x.type === 'submit')); if (b) return b; } return null; };
         let btn = null; for (let i = 0; i < 16 && !btn; i++) { await new Promise(r => setTimeout(r, 500)); const b = pick(AI_SEND[location.hostname]); btn = (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') ? b : near(); }
+        if (AI_CHAT[location.hostname].test(location.pathname)) return;   // you already sent it yourself: do nothing
         if (btn) btn.click();
         else {
           box.focus();
