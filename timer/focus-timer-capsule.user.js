@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.19
+// @version      2.20
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -405,6 +405,9 @@
         #sw .hd b { font-size:13px; color:#222; }
         #sw .tr { all:unset; display:flex; align-items:center; gap:6px; width:100%; box-sizing:border-box; padding:5px 6px; border-radius:8px; cursor:pointer; font-size:12px; border:1px solid transparent; }
         #sw .tr:hover { background:#f0f0f0; }
+        #sw .thissite { margin:0 0 8px; padding:0 0 8px; border-bottom:1px solid #e4e4e4; }
+        #sw .thissite .lbl { font-size:11px; color:#2f6df6; font-weight:600; margin:0 0 3px 2px; }
+        #sw .tr.mine { background:#eef4ff; border-color:#9db9f3; }
         #sw .tr.cur { background:#e5eefe; border-color:#9db9f3; font-weight:600; }
         #sw .tr .e { flex:none; width:20px; text-align:center; font-size:14px; }
         #sw .tr .t { flex:none; width:52px; font-variant-numeric:tabular-nums; }
@@ -804,7 +807,7 @@
       const now = Date.now(), d0 = new Date(); d0.setHours(0, 0, 0, 0);
       const sameDay = st && st.day === d0.getTime();
       const dayElapsed = Math.max(60, (now - d0.getTime()) / 1000);
-      const rows = ACTS.map(a => {
+      const rowArr = ACTS.map(a => {
         let sec = sameDay ? (st.per[a] || {}).sec || 0 : 0, runs = sameDay ? (st.per[a] || {}).runs || 0 : 0;
         if (live && live.act === a) { sec += Math.max(0, (now - Math.max(live.since, d0.getTime())) / 1000); runs++; }
         const goal = sameDay && st.goals ? st.goals[a] : 0;
@@ -816,9 +819,12 @@
         const share = Math.round(sec / dayElapsed * 100);
         const cur = live && live.act === a;
         return `<button class="tr${cur ? ' cur' : ''}" data-act="${a}" title="${META[a][1]}${goal ? (a === 'paused' ? ' · max ' : ' · goal ') + durText(goal) : ''}"><span class="e">${META[a][0]}</span><span class="t">${durText(sec)}</span>${bar}<span class="g">${gp}</span><span class="n">${runs} run${runs === 1 ? '' : 's'}</span><span class="p">${share}%</span></button>`;
-      }).join('');
+      });
+      const rows = rowArr.join('');
+      const mine = readMap(K.sites)[site], mi = ACTS.indexOf(mine);   // the timer linked to this site goes first (and stays in the list below as well)
+      const top = mi >= 0 ? `<div class="thissite"><div class="lbl">This site: ${META[mine][0]} ${META[mine][1]}</div>${rowArr[mi].replace('class="tr', 'class="tr mine')}</div>` : '';
       const asOf = !live && raw && raw.seen ? `as of ${clockText(raw.seen)} (timer page closed)` : (!st ? 'open the timer page once to load numbers' : 'today');
-      setHTML(swEl, `<div class="hd"><b>Timers</b><span>time · goal · runs · day share</span></div>${rows}<div class="ft"><span>${asOf}</span><button data-site>Open timer site ↗</button></div>`);
+      setHTML(swEl, `<div class="hd"><b>Timers</b><span>time · goal · runs · day share</span></div>${top}${rows}<div class="ft"><span>${asOf}</span><button data-site>Open timer site ↗</button></div>`);
     };
     swEl.addEventListener('click', e => {
       const t = e.target.closest('button'); if (!t) return;
