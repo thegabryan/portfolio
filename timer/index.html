@@ -977,7 +977,7 @@
       try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
     }
     $('linksBody').addEventListener('click', function (e) {
-      var aib = e.target.closest('[data-ai]'); if (aib && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: aib.dataset.ai }, location.origin);   // the link still opens normally
+      var aib = e.target.closest('[data-ai]'); if (aib && linksFor) { aib.href = aib.href.split('#')[0] + '#ftc=' + encodeURIComponent(linksFor); } if (aib && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: aib.dataset.ai }, location.origin);   // the link still opens normally
       if (e.target.closest('[data-yt-more]')) { ytOpen = !ytOpen; paintLinks(); return; }
       if (e.target.closest('[data-em-more]')) { emOpen = !emOpen; paintLinks(); return; }
       var nd = e.target.closest('[data-ndel]'); if (nd && linksFor) { var nl = noteLinesRaw(); nl.splice(+nd.dataset.ndel, 1); TSA.setLeadNote(linksFor, nl.join('\n')); S = TSA.get(); lastLstHtml = ''; paintLinks(); return; }

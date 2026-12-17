@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.13
+// @version      2.14
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -643,12 +643,17 @@
     };
     // a new AI chat (Claude / ChatGPT / Gemini) opened from the timer's AI button gets linked to that creator once it has its own address
     const AI_CHAT = { 'claude.ai': /^\/chat\/[\w-]{8,}/, 'chatgpt.com': /^\/c\/[\w-]{8,}/, 'gemini.google.com': /^\/app\/[\w-]{8,}/ };
-    setInterval(() => {
+    try {   // the timer's AI button also puts the creator in the address (#ftc=...), so nothing depends on the timer page's message
+      const hm = /[#&]ftc=([^&]+)/.exec(location.hash);
+      if (hm && AI_CHAT[location.hostname] && !AI_CHAT[location.hostname].test(location.pathname)) set(K.aip, { id: decodeURIComponent(hm[1]), host: location.hostname, ts: Date.now(), send: 1 });
+    } catch { /* ignore */ }
+    setInterval(() => {   // cheap: only does anything while a link is pending (and stops when it has linked, or after 30 minutes)
       const p = get(K.aip, null); if (!p || !p.id) return;
       if (Date.now() - (p.ts || 0) > 30 * 60 * 1000) { set(K.aip, null); return; }
       const re = AI_CHAT[location.hostname]; if (!re || location.hostname !== p.host || !re.test(location.pathname)) return;
-      const ch = channels().find(c => c.id === p.id); set(K.aip, null);
-      if (ch && !linkedTo().some(c => c.id === ch.id)) queueChat('add', ch);
+      const ch = channels().find(c => c.id === p.id); if (!ch) return;   // the list is not here yet: try again
+      set(K.aip, null);
+      if (!linkedTo().some(c => c.id === ch.id)) queueChat('add', ch);
     }, 1500);
     // ...and a short generic first message is typed and sent for you, so the chat exists (nothing about the creator is sent)
     const AI_BOX = {
