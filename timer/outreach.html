@@ -133,7 +133,7 @@
     /* messages sent / received */
     var sent = 0, got = 0, byS = { A: [0, 0, 0, 0, 0], B: [0, 0, 0, 0, 0], C: [0, 0, 0, 0, 0] }, fuS = { A: 0, B: 0, C: 0 }, exS = { A: 0, B: 0, C: 0 };
     P.leads.forEach(function (l) {
-      if (l.kind !== 'follow') return; var m = TSA.msgCounts({ log: l.logA, logB: l.logB, logC: l.logC, ex: l.ex, at: l.at }); sent += m.sent; got += m.got;
+      if (l.kind !== 'follow') return; var m = TSA.msgCounts({ log: l.logA, logB: l.logB, logC: l.logC, ex: l.ex, at: l.at, sentAdj: l.sentAdj, gotAdj: l.gotAdj }); sent += m.sent; got += m.got;
       fuS.A += (l.logA || []).length; fuS.B += (l.logB || []).length; fuS.C += (l.logC || []).length;
       (l.ex || []).forEach(function (e) { if (byS[e.s]) { byS[e.s][Math.min(4, e.n)]++; exS[e.s]++; } });
     });

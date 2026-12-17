@@ -636,9 +636,13 @@
     return { kind: 'normal', tag: 'Follow-up ' + (n + 1) + ' of ' + STAGE_MAX[f.stage] };
   }
   /* keeps status / due / counters consistent with the stage and follow-up logs */
+  /* a follow-up date picked by hand: valid until the next follow-up / stage change / reply is logged */
+  function logSig(f) { return f.stage + ':' + f.log.length + ':' + (f.logB || []).length + ':' + (f.logC || []).length + ':' + (f.ex || []).length; }
   function pipeFix(f) {
     f.count = f.log.length;
-    if (f.stage === 'D') { if (f.status === 'active') f.status = 'done'; return; }
+    if (f.stage === 'D') { f.dueSet = null; if (f.status === 'active') f.status = 'done'; return; }
+    if (f.dueSet && f.dueSet.sig === logSig(f) && !f.ni && f.status !== 'stopped') { f.status = 'active'; f.due = f.dueSet.t; return; }
+    f.dueSet = null;
     var max = stageCap(f), n = stageLog(f, f.stage).length;
     if (f.status === 'active' && n >= max) f.status = 'done';
     else if (f.status === 'done' && n < max && !f.closedAuto) f.status = 'active';
@@ -706,7 +710,7 @@
       if (clo) { r.closed++; if (f.at.D) bump(f.at.D, 'closed'); if (f.at.C) gaps.CD.push((f.at.D - f.at.C) / 864e5); }
       if (f.ni) r.ni++;
       var h = new Date(f.started); hour[h.getHours()].n++; dow[h.getDay()].n++; if (eng) { hour[h.getHours()].e++; dow[h.getDay()].e++; }
-      leads.push({ id: f.id, kind: 'follow', stage: st, name: f.name, url: f.url, email: f.email || '', source: src, note: f.note || '', started: f.started, at: f.at, logA: f.log.slice(), logB: f.logB.slice(), logC: f.logC.slice(), ex: (f.ex || []).slice(), ext: f.ext, ni: f.ni, status: f.status, due: f.status === 'active' && f.due <= now, nextDue: f.status === 'active' ? f.due : 0 });
+      leads.push({ id: f.id, kind: 'follow', stage: st, name: f.name, url: f.url, email: f.email || '', source: src, note: f.note || '', sentAdj: f.sentAdj || 0, gotAdj: f.gotAdj || 0, started: f.started, at: f.at, logA: f.log.slice(), logB: f.logB.slice(), logC: f.logC.slice(), ex: (f.ex || []).slice(), ext: f.ext, ni: f.ni, status: f.status, due: f.status === 'active' && f.due <= now, nextDue: f.status === 'active' ? f.due : 0 });
     });
     var list = srcs.map(function (n) { return mk(n); });
     var pct = function (a, b) { return b ? a / b : null; };
@@ -785,11 +789,22 @@
     (f.ex || []).forEach(function (e) { if (!e.o && e.t > t) t = e.t; });
     return t;
   }
+  function setNextDue(id, ms) {
+    var f = pipeFind(id); if (!f || f.stage === 'D' || f.ni) return false;
+    var d = new Date(ms); d.setHours(0, 0, 0, 0);
+    if (f.status === 'stopped') f.status = 'active';
+    f.dueSet = { t: d.getTime(), sig: logSig(f) }; pipeFix(f); save(); return true;
+  }
+  function setMsgCounts(id, sent, got) {
+    var f = pipeFind(id); if (!f) return false;
+    var c = msgCounts({ log: f.log, logB: f.logB, logC: f.logC, ex: f.ex, at: f.at });
+    f.sentAdj = Math.max(0, Math.round(sent)) - c.sent; f.gotAdj = Math.max(0, Math.round(got)) - c.got; save(); return true;
+  }
   /* messages: sent = first outreach + follow-ups + my replies; got = their replies (reaching Replied counts as the first) */
   function msgCounts(f) {
     var ex = (f && f.ex) || [], fu = ((f && f.log) || []).length + ((f && f.logB) || []).length + ((f && f.logC) || []).length;
     var first = f && f.at && f.at.B ? 1 : 0;
-    return { sent: 1 + fu + ex.filter(function (e) { return !e.o; }).length, got: first + ex.length };
+    return { sent: Math.max(0, 1 + fu + ex.filter(function (e) { return !e.o; }).length + ((f && f.sentAdj) || 0)), got: Math.max(0, first + ex.length + ((f && f.gotAdj) || 0)) };
   }
   /* Undo for the Info popup buttons: the lead is saved just before an action; clicking the same (lit) button again puts it back.
      Kept per lead for an hour, newest last. Restoring one also drops the actions made after it. */
@@ -1945,7 +1960,7 @@
     setFollowCfg: setFollowCfg, fuDefault: fuDefault, pipeExchange: pipeExchange, undoPush: undoPush, undoOn: undoOn, undoApply: undoApply, setMuteVids: setMuteVids, setFav: setFav, setLeadEmail: setLeadEmail, setEmailByKeys: setEmailByKeys, setLeadNote: setLeadNote, msgCounts: msgCounts, outreachToday: outreachToday, followsToday: followsToday, trackPeek: trackPeek, outreachAdd: outreachAdd, outreachUndo: outreachUndo, setOutreachDay: setOutreachDay, setOutreachName: setOutreachName, setOutreachNote: setOutreachNote, todoList: todoList, addTodo: addTodo, removeTodo: removeTodo, markReached: markReached, startFollow: startFollow, followList: followList, followDue: followDue, followDone: followDone, followStop: followStop, followDueCount: function (now) { return pipeStats(now).due; }, pipeAdvance: pipeAdvance, pipeNotInterested: pipeNotInterested, pipeStats: pipeStats, pipeSources: pipeSources, pipeSetSources: pipeSetSources, pipeFind: pipeFind, editFollow: editFollow, STAGE_MAX: STAGE_MAX, STAGE_NAME: STAGE_NAME, guessSource: guessSource, leadFromScript: leadFromScript, FOLLOW_MAX: FOLLOW_MAX, outreachLog: outreachLog, setFeed: setFeed, videosFor: videosFor, newVideos: newVideos, feedKeys: feedKeys, videoToasts: videoToasts, markVideosNotified: markVideosNotified, videoChime: videoChime, olderVideos: olderVideos, markVideoSeen: markVideoSeen, feedSeenNow: feedSeenNow, newVideoEntries: newVideoEntries, feedChecked: feedChecked, isFav: isFav, setFav: setFav, favNotes: favNotes, projectList: projectList, renameProject: renameProject, projectTime: projectTime, actByHour: actByHour, setGoal: setGoal,
     todayTotals: todayTotals, todayPoints: todayPoints, analyze: analyze,
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
-    setNoteLine: setNoteLine, lastSentAt: lastSentAt, noteUnseen: noteUnseen, exportAll: exportAll, importText: importText,
+    setNoteLine: setNoteLine, setNextDue: setNextDue, setMsgCounts: setMsgCounts, lastSentAt: lastSentAt, noteUnseen: noteUnseen, exportAll: exportAll, importText: importText,
     audio: audio, audioReady: audioReady, testSound: testSound, beep: beep, nudgeBeep: nudgeBeep, alarmStart: alarmStart, alarmStop: alarmStop,
     setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
     dailySummary: dailySummary, sendSummary: sendSummary,

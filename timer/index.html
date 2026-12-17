@@ -116,6 +116,7 @@
 </dialog>
 
 <dialog id="edDlg" class="edpop"><div id="edBody"></div></dialog>
+<dialog id="miniDlg" class="edpop minipop"><div id="miniBody"></div></dialog>
 
 <dialog id="linksDlg" class="lstdlg linksdlg">
   <div id="lkActions" class="lkactions"></div>
@@ -704,7 +705,7 @@
       S = TSA.get(); renderFollow();
     });
     /* edit popup */
-    var closeEd = function () { $('edDlg').close(); lastLstHtml = ''; S = TSA.get(); renderOutreach(Date.now()); renderFollow(); };
+    var closeEd = function () { $('edDlg').close(); lastLstHtml = ''; S = TSA.get(); renderOutreach(Date.now()); renderFollow(); if (linksFor && $('linksDlg').open) paintLinks(); };
     $('edDlg').addEventListener('click', function (e) {
       if (e.target === $('edDlg')) return;   // (clicking outside is handled by the generic popup rule)
       var t = e.target.closest('button'); if (!t) return;
@@ -931,7 +932,7 @@
           '<div class="lbtns">' + (hasUrl ? '<a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (isYt ? 'Open ↗' : 'Open ↗') + '</a><button type="button" class="ghost" data-yt-copy="1" title="Copy the channel link">Copy</button>' : '') + '</div></div>' +
           '<div class="ytmorebar"><button type="button" class="ghost detb' + (emOpen ? ' on' : '') + '" data-em-more="1" aria-expanded="' + emOpen + '" title="Emails of this creator">' + (emOpen ? '▾' : '▸') + ' ✉️ Emails' + (TSA.emailsOf(x).length ? ' · ' + TSA.emailsOf(x).length : '') + '</button>' +
           '<button type="button" class="ghost detb' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Notes about this creator">' + (ytOpen ? '▾' : '▸') + ' 📝 Notes' + (TSA.noteUnseen(x) ? ' · <b>new</b>' : '') + '</button>' +
-          (TSA.videosFor(x).length ? '<button type="button" class="ghost detb' + (vidsOpen ? ' on' : '') + '" data-vids-toggle="1" aria-expanded="' + vidsOpen + '" title="Latest videos of this creator">' + (vidsOpen ? '▾' : '▸') + ' Videos' + (nv ? ' · <b>' + nv + ' new</b>' : '') + '</button>' : '') + '</div>' +
+          (TSA.videosFor(x).length ? '<button type="button" class="ghost detb' + (vidsOpen ? ' on' : '') + '" data-vids-toggle="1" aria-expanded="' + vidsOpen + '" title="Latest videos of this creator">' + (vidsOpen ? '▾' : '▸') + ' Videos' + (nv ? ' · <b>' + nv + ' new</b>' : '') + '</button>' : '') + '<span class="tbsp"></span><button type="button" class="ghost detb" data-lk-edit="1" title="Edit this creator\'s info">✏️ Edit</button>' + (x.stage && x.stage !== 'D' && !x.ni ? '<button type="button" class="ghost detb" data-lk-date="1" title="Choose the date of the next follow-up">📅 Next follow-up</button>' : '') + (x.stage ? '<button type="button" class="ghost detb" data-lk-cnt="1" title="Edit the number of messages sent / answers received">🔢 Messages</button>' : '') + '</div>' +
           (emOpen ? '<div class="ytmore"><div class="ytemail">' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div></div>' : '') +
           (ytOpen ? '<div class="ytmore">' + noteRows(x) + '</div>' : '') + '<div id="linksVids"></div></div>';
       }
@@ -980,7 +981,45 @@
     ['mousedown', 'auxclick'].forEach(function (ev) {   // middle click / right-click "open in new tab" do not send a normal click
       $('linksBody').addEventListener(ev, function (e) { var ab = e.target.closest && e.target.closest('[data-ai]'); if (ab && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: ab.dataset.ai }, location.origin); });
     });
+    function miniClose() { $('miniDlg').close(); S = TSA.get(); lastLstHtml = ''; renderFollow(); if (linksFor) paintLinks(); }
+    function openDate(id) {
+      var f = TSA.followList().filter(function (y) { return y.id === id; })[0]; if (!f) return;
+      var cur = f.status === 'active' ? dkey(f.due) : dkey(Date.now() + 864e5), min = dkey(Date.now());
+      $('miniBody').innerHTML = '<form class="editform" data-mini="date" data-id="' + id + '"><h2>📅 Next follow-up</h2>' +
+        '<label>Date<input id="mdDate" type="date" min="' + min + '" value="' + cur + '"></label>' +
+        '<div class="lbtns"><span class="muted">or in</span> <input id="mdN" type="number" min="1" max="999" value="1" style="width:64px"> <select id="mdU"><option value="d">days</option><option value="w">weeks</option><option value="m" selected>months</option><option value="y">years</option></select> <button type="button" class="ghost" data-md-in="1">Set</button></div>' +
+        '<div class="lbtns"><button type="button" class="ghost" data-md-q="7">1 week</button><button type="button" class="ghost" data-md-q="30">1 month</button><button type="button" class="ghost" data-md-q="90">3 months</button><button type="button" class="ghost" data-md-q="365">1 year</button></div>' +
+        '<p class="muted" style="margin:4px 0">It shows under “Follow up now” on that day. Logging a follow-up or a reply later goes back to the normal schedule.</p>' +
+        '<div class="lbtns edfoot"><button class="primary" type="submit">Save</button><button type="button" class="ghost" data-mini-cancel="1">Cancel</button></div></form>';
+      if (!$('miniDlg').open) $('miniDlg').showModal();
+    }
+    function openCounts(id) {
+      var f = TSA.followList().filter(function (y) { return y.id === id; })[0]; if (!f) return;
+      var m = TSA.msgCounts({ log: f.log, logB: f.logB, logC: f.logC, ex: f.ex, at: f.at, sentAdj: f.sentAdj, gotAdj: f.gotAdj });
+      $('miniBody').innerHTML = '<form class="editform" data-mini="cnt" data-id="' + id + '"><h2>🔢 Messages</h2>' +
+        '<label>📤 Messages I sent<input id="mcSent" type="number" min="0" max="999" value="' + m.sent + '"></label>' +
+        '<label>📥 Answers they sent<input id="mcGot" type="number" min="0" max="999" value="' + m.got + '"></label>' +
+        '<div class="lbtns edfoot"><button class="primary" type="submit">Save</button><button type="button" class="ghost" data-mini-cancel="1">Cancel</button></div></form>';
+      if (!$('miniDlg').open) $('miniDlg').showModal();
+    }
+    $('miniDlg').addEventListener('click', function (e) {
+      if (e.target.closest('[data-mini-cancel]')) { $('miniDlg').close(); return; }
+      var q = e.target.closest('[data-md-q]'), go = e.target.closest('[data-md-in]');
+      if (q) { $('mdDate').value = dkey(Date.now() + (+q.dataset.mdQ) * 864e5); }
+      if (go) { var n = Math.max(1, +$('mdN').value || 1), u = $('mdU').value, d = new Date(); d.setHours(12, 0, 0, 0);
+        if (u === 'd') d.setDate(d.getDate() + n); else if (u === 'w') d.setDate(d.getDate() + 7 * n); else if (u === 'm') d.setMonth(d.getMonth() + n); else d.setFullYear(d.getFullYear() + n);
+        $('mdDate').value = dkey(d.getTime()); }
+    });
+    $('miniDlg').addEventListener('submit', function (e) {
+      e.preventDefault(); var fm = e.target.closest('form'), id = fm.dataset.id;
+      if (fm.dataset.mini === 'date') { var v = $('mdDate').value; if (v) { var p = v.split('-'); TSA.setNextDue(id, new Date(+p[0], +p[1] - 1, +p[2]).getTime()); showNotice('Next follow-up: ' + dayLbl(new Date(+p[0], +p[1] - 1, +p[2]).getTime())); } }
+      else { TSA.setMsgCounts(id, +$('mcSent').value || 0, +$('mcGot').value || 0); }
+      miniClose();
+    });
     $('linksBody').addEventListener('click', function (e) {
+      if (e.target.closest('[data-lk-edit]') && linksFor) { openEdit(linksFor); return; }
+      if (e.target.closest('[data-lk-date]') && linksFor) { openDate(linksFor); return; }
+      if (e.target.closest('[data-lk-cnt]') && linksFor) { openCounts(linksFor); return; }
       var aib = e.target.closest('[data-ai]'); if (aib && linksFor) { aib.href = aib.href.split('#')[0] + '#ftc=' + encodeURIComponent(linksFor); } if (aib && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: aib.dataset.ai }, location.origin);   // the link still opens normally
       if (e.target.closest('[data-yt-more]')) { ytOpen = !ytOpen; paintLinks(); return; }
       if (e.target.closest('[data-em-more]')) { emOpen = !emOpen; paintLinks(); return; }
