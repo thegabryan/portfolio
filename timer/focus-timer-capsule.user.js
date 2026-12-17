@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.18
+// @version      2.19
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -651,30 +651,79 @@
       if (pp && re0 && pp.host === location.hostname && !re0.test(location.pathname) && Date.now() - (pp.ts || 0) < 2 * 60 * 1000) sessionStorage.setItem('focus-timer-capsule:claim', pp.id);
     } catch { /* ignore */ }
     // a small "Add to <creator>" pill (top-right) on the AI tab opened from the timer's AI button, once the chat has its own address; one click links it, then it goes away
-    let aiPill = null;
-    const aiPillOff = () => { if (aiPill) { aiPill.remove(); aiPill = null; } };
+    const claimOf = () => { try { return sessionStorage.getItem('focus-timer-capsule:claim') || ''; } catch { return ''; } };
+    const stateKey = 'focus-timer-capsule:aistate';   // this tab: '' (new) -> 'linked' -> 'undone'
+    const stateGet = () => { try { return sessionStorage.getItem(stateKey) || ''; } catch { return ''; } };
+    const stateSet = v => { try { sessionStorage.setItem(stateKey, v); } catch { /* ignore */ } };
+    let aiPill = null, aiPillKind = '';
+    const aiPillOff = () => { if (aiPill) { aiPill.remove(); aiPill = null; aiPillKind = ''; } };
+    const aiBadge = (kind, ch, text, btnText, onClick, ms) => {   // small top-right badge: the pill ("Add to") or the toast ("Linked · Undo")
+      aiPillOff();
+      const host = document.createElement('div'); host.style.cssText = 'all:initial;position:fixed;top:10px;right:12px;z-index:2147483647';
+      const root = host.attachShadow({ mode: 'open' });
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'font:600 13px Roboto,Arial,sans-serif;display:flex;gap:8px;align-items:center;padding:7px 12px;border-radius:999px;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);background:' + (kind === 'toast' ? '#2e9b57' : '#2a7de1');
+      const t = document.createElement('span'); t.textContent = text; wrap.appendChild(t);
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = btnText;
+      b.style.cssText = 'font:inherit;cursor:pointer;border:0;border-radius:999px;padding:2px 10px;background:rgba(255,255,255,.25);color:#fff';
+      b.addEventListener('click', onClick); wrap.appendChild(b); root.appendChild(wrap); document.documentElement.appendChild(host);
+      aiPill = host; aiPillKind = kind;
+      if (ms) setTimeout(() => { if (aiPill === host) aiPillOff(); }, ms);
+    };
     const aiPillTick = () => {
       const p = get(K.aip, null);
       const re = AI_CHAT[location.hostname];
       if (!p || !p.id || Date.now() - (p.ts || 0) > 6 * 60 * 60 * 1000) { if (p) set(K.aip, null); aiPillOff(); return; }
-      if (!re || location.hostname !== p.host || !re.test(location.pathname)) { aiPillOff(); return; }   // not a chat yet: nothing to add
-      let claim = ''; try { claim = sessionStorage.getItem('focus-timer-capsule:claim') || ''; } catch { /* ignore */ }
-      if (claim !== p.id) { aiPillOff(); return; }
-      if (aiPill) return;
+      if (!re || location.hostname !== p.host || !re.test(location.pathname) || claimOf() !== p.id) { if (aiPillKind === 'pill') aiPillOff(); return; }   // not a chat yet / not the tab opened from the AI button
       const ch = channels().find(c => c.id === p.id) || { id: p.id, name: 'this creator' };
-      const host = document.createElement('div'); host.style.cssText = 'all:initial;position:fixed;top:10px;right:12px;z-index:2147483647';
-      const root = host.attachShadow({ mode: 'open' });
-      const b = document.createElement('button'); b.type = 'button';
-      b.textContent = '➕ Add to ' + String(ch.name || 'this creator').slice(0, 28);
-      b.title = 'Saves this chat in the creator\'s links on your timer site';
-      b.style.cssText = 'font:600 13px Roboto,Arial,sans-serif;padding:7px 12px;border-radius:999px;border:0;cursor:pointer;background:#2a7de1;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)';
-      b.addEventListener('click', () => {
-        queueChat('add', ch); set(K.aip, null);
-        b.textContent = '✓ Added (the timer site saves it when it is open)'; b.disabled = true; b.style.background = '#2e9b57';
-        setTimeout(aiPillOff, 2500);
-      });
-      root.appendChild(b); document.documentElement.appendChild(host); aiPill = host;
+      const nm = String(ch.name || 'this creator').slice(0, 28), st = stateGet();
+      if (st === '') {   // the chat has its address: link it now, and show a toast with Undo
+        stateSet('linked'); queueChat('add', ch);
+        aiBadge('toast', ch, '✓ Linked to ' + nm, 'Undo', () => { queueChat('remove', ch); stateSet('undone'); aiPillOff(); }, 7000);
+      } else if (st === 'undone' && aiPillKind !== 'pill') {   // after Undo: the pill is there to add it again by hand
+        aiBadge('pill', ch, '', '➕ Add to ' + nm, () => { queueChat('add', ch); stateSet('linked'); aiPillOff(); aiBadge('toast', ch, '✓ Linked to ' + nm, 'Undo', () => { queueChat('remove', ch); stateSet('undone'); aiPillOff(); }, 7000); }, 0);
+      }
     };
+    // ...and a short generic first message is typed and sent for you, so the chat exists (nothing about the creator is sent)
+    const AI_BOX = {
+      'claude.ai': ['div[contenteditable="true"].ProseMirror', 'div[contenteditable="true"][aria-label*="prompt" i]', 'fieldset div[contenteditable="true"]'],
+      'chatgpt.com': ['#prompt-textarea', 'div[contenteditable="true"].ProseMirror', 'textarea[name="prompt-textarea"]'],
+      'gemini.google.com': ['rich-textarea .ql-editor', 'div.ql-editor[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]']
+    };
+    const AI_SEND = {
+      'claude.ai': ['button[data-testid="chat-input-send"]', 'button[aria-label="Send message" i]'],
+      'chatgpt.com': ['button[data-testid="send-button"]', 'button[aria-label="Send"][type="submit"]', 'button[aria-label="Send prompt" i]'],
+      'gemini.google.com': ['button.mat-mdc-icon-button[aria-label="Send message" i]', 'button[aria-label="Send message" i]', 'button.send-button', 'button[mattooltip="Send message" i]']
+    };
+    const AI_TEXT = 'Hi, please just say hi back.';
+    let aiSending = false;
+    const aiAutoSend = async () => {
+      const p = get(K.aip, null); if (aiSending || !p || !p.send || location.hostname !== p.host || !AI_BOX[location.hostname] || claimOf() !== p.id) return;
+      if (AI_CHAT[location.hostname].test(location.pathname)) return;   // already a chat
+      if (Date.now() - (p.ts || 0) > 90 * 1000) { set(K.aip, { ...p, send: 0 }); return; }
+      aiSending = true;
+      try {
+        const pick = list => { for (const q of list) { const e = document.querySelector(q); if (e && e.offsetParent !== null) return e; } return null; };
+        let box = null; for (let i = 0; i < 30 && !box; i++) { box = pick(AI_BOX[location.hostname]); if (!box) await new Promise(r => setTimeout(r, 700)); }
+        if (!box) return;   // not ready (login page, still loading): do nothing
+        set(K.aip, { ...get(K.aip, p), send: 0 });   // only one try
+        box.focus();
+        const have = String(box.value || box.textContent || '').trim();   // the address (?q=) may have filled it already
+        if (have) { /* keep it */ } else if (box.tagName === 'TEXTAREA') { box.value = AI_TEXT; box.dispatchEvent(new Event('input', { bubbles: true })); }
+        else { document.execCommand('selectAll', false); if (!document.execCommand('insertText', false, AI_TEXT)) { box.textContent = AI_TEXT; box.dispatchEvent(new InputEvent('input', { bubbles: true, data: AI_TEXT, inputType: 'insertText' })); } }
+        // the send button: the known selectors first, else any enabled "send" / submit button near the box; last resort: an Enter key press in the box
+        const near = () => { let n = box; for (let up = 0; n && up < 7; up++, n = n.parentElement) { const b = [...n.querySelectorAll('button')].find(x => x.offsetParent !== null && !x.disabled && x.getAttribute('aria-disabled') !== 'true' && (/send|submit/i.test([x.getAttribute('aria-label'), x.getAttribute('data-testid'), x.title, x.getAttribute('mattooltip')].join(' ')) || x.type === 'submit')); if (b) return b; } return null; };
+        let btn = null; for (let i = 0; i < 16 && !btn; i++) { await new Promise(r => setTimeout(r, 500)); const b = pick(AI_SEND[location.hostname]); btn = (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') ? b : near(); }
+        if (AI_CHAT[location.hostname].test(location.pathname)) return;   // you already sent it yourself: do nothing
+        if (btn) btn.click();
+        else {
+          box.focus();
+          for (const t of ['keydown', 'keypress', 'keyup']) box.dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        }
+      } finally { aiSending = false; }
+    };
+    setInterval(() => { aiAutoSend().catch(() => { aiSending = false; }); }, 2000);
+    setInterval(() => { aiAutoSend().catch(() => { aiSending = false; }); }, 2000);
     setInterval(aiPillTick, 1000);
     let chatFilter = '', chatTab = '', addOpen = false, addMsg = '', draft = null;
     const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
