@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.12
+// @version      2.13
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -674,7 +674,8 @@
         if (!box) return;   // not ready (login page, still loading): do nothing
         set(K.aip, { ...get(K.aip, p), send: 0 });   // only one try
         box.focus();
-        if (box.tagName === 'TEXTAREA') { box.value = AI_TEXT; box.dispatchEvent(new Event('input', { bubbles: true })); }
+        const have = String(box.value || box.textContent || '').trim();   // the address (?q=) may have filled it already
+        if (have) { /* keep it */ } else if (box.tagName === 'TEXTAREA') { box.value = AI_TEXT; box.dispatchEvent(new Event('input', { bubbles: true })); }
         else { document.execCommand('selectAll', false); if (!document.execCommand('insertText', false, AI_TEXT)) { box.textContent = AI_TEXT; box.dispatchEvent(new InputEvent('input', { bubbles: true, data: AI_TEXT, inputType: 'insertText' })); } }
         let btn = null; for (let i = 0; i < 20 && !btn; i++) { await new Promise(r => setTimeout(r, 500)); const b = pick(AI_SEND[location.hostname]); if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') btn = b; }
         if (btn) btn.click();
