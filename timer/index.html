@@ -937,7 +937,7 @@
       }
       var hasAi = cs.some(function (c) { return c.kind === 'chat'; });
       var aiHtml = hasAi ? '' : '<div class="airow">' +
-        [['Claude', 'https://claude.ai/new?q=Hi%2C%20please%20just%20say%20hi%20back.', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app?q=Hi%2C%20please%20just%20say%20hi%20back.', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/?q=Hi%2C%20please%20just%20say%20hi%20back.', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" data-ai="' + a[2] + '" href="' + a[1] + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach (press Enter; then click the Add button the Capsule shows at the top right)">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
+        [['Claude', 'https://claude.ai/new?q=Hi%2C%20please%20just%20say%20hi%20back.', 'claude.ai'], ['Gemini', 'https://gemini.google.com/app?q=Hi%2C%20please%20just%20say%20hi%20back.', 'gemini.google.com'], ['ChatGPT', 'https://chatgpt.com/?q=Hi%2C%20please%20just%20say%20hi%20back.', 'chatgpt.com']].map(function (a) { return '<a class="ghost chatlink" data-ai="' + a[2] + '" href="' + a[1] + '#ftc=' + encodeURIComponent(linksFor) + '" target="_blank" rel="noopener" title="Open ' + a[0] + ' to write the outreach (press Enter; then click the Add button the Capsule shows at the top right)">' + favImg(a[2]) + a[0] + '</a>'; }).join('') + '</div>';
       cs = cs.filter(function (c) { return c.kind === 'chat'; }).concat(cs.filter(function (c) { return c.kind !== 'chat'; }));   // AI chats first
       var keepNote = ln; $('linksBody').innerHTML = ytHtml + aiHtml + gmHtml + (cs.length ? cs.map(function (c) {
         var ic = TSA.linkIcon(c), em = TSA.KIND_EMOJI[c.kind] || '🔗';
@@ -976,6 +976,9 @@
       if (lid) openLinks(lid, /[?&]vids=1/.test(location.search) ? 'vids' : ''); else showNotice('That creator is not in your lists yet.');
       try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
     }
+    ['mousedown', 'auxclick'].forEach(function (ev) {   // middle click / right-click "open in new tab" do not send a normal click
+      $('linksBody').addEventListener(ev, function (e) { var ab = e.target.closest && e.target.closest('[data-ai]'); if (ab && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: ab.dataset.ai }, location.origin); });
+    });
     $('linksBody').addEventListener('click', function (e) {
       var aib = e.target.closest('[data-ai]'); if (aib && linksFor) { aib.href = aib.href.split('#')[0] + '#ftc=' + encodeURIComponent(linksFor); } if (aib && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: aib.dataset.ai }, location.origin);   // the link still opens normally
       if (e.target.closest('[data-yt-more]')) { ytOpen = !ytOpen; paintLinks(); return; }
