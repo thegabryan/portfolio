@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.14
+// @version      2.15
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -666,7 +666,7 @@
       'chatgpt.com': ['button[data-testid="send-button"]', 'button[aria-label="Send prompt" i]'],
       'gemini.google.com': ['button[aria-label="Send message" i]', 'button.send-button', 'button[mattooltip="Send message" i]']
     };
-    const AI_TEXT = 'Hi, this is only to start a chat. No need to answer.';
+    const AI_TEXT = 'Hi, please just say hi back.';
     let aiSending = false;
     const aiAutoSend = async () => {
       const p = get(K.aip, null); if (aiSending || !p || !p.send || location.hostname !== p.host || !AI_BOX[location.hostname]) return;
