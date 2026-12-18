@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Transcript Controls for Channels
 // @namespace    me
-// @version      4.7.0
+// @version      4.8.1
 // @description  YouTube export: one video (info, stats, comments, transcript) or many videos from a channel page (checkboxes, batch export, results/report popup).
 // @match        https://www.youtube.com/*
 // @match        https://www.youtube.com/shorts/*
@@ -1799,6 +1799,10 @@
         100% { left: 100%; }
       }
       #${EDITOR_ID} textarea:focus { outline: none; }
+      #ytc-n { appearance: textfield; -moz-appearance: textfield; }
+      #ytc-n::-webkit-inner-spin-button, #ytc-n::-webkit-outer-spin-button {
+        -webkit-appearance: none; margin: 0;
+      }
       .ytc-cb {
         position: absolute;
         top: 8px;
@@ -3058,6 +3062,16 @@
   }
 
   function refreshSelectionUi() {
+    // Blue preset = that number is in the box and that many are selected.
+    const boxValue = document.getElementById("ytc-n")?.value;
+
+    document.querySelectorAll("[data-ytc-preset]").forEach(b => {
+      const on = b.dataset.ytcPreset === boxValue && selection.ids.length === Number(boxValue);
+
+      b.style.background = on ? "#3ea6ff" : "#3f3f3f";
+      b.style.color = on ? "#0f0f0f" : "#f1f1f1";
+    });
+
     document.querySelectorAll(".ytc-cb").forEach(cb => {
       const id = cb.parentElement ? itemVideoId(cb.parentElement) : null;
       const on = !!id && selection.ids.includes(id);
@@ -3323,7 +3337,7 @@
     const nInput = document.createElement("input");
 
     nInput.type = "number";
-    nInput.min = "1";
+    nInput.min = "0";
     nInput.value = "5";
     nInput.id = "ytc-n";
     nInput.title = "How many videos to select (selects automatically; Export uses this number when nothing is selected)";
@@ -3332,7 +3346,34 @@
       if (event.key === "Enter") scheduleAutoSelect(nInput.value, 0);
     });
     nInput.style.cssText =
-      "width:52px;padding:5px 6px;border:1px solid #555;border-radius:8px;background:#121212;color:#f1f1f1;font:13px Roboto,Arial,sans-serif;";
+      "width:56px;height:36px;box-sizing:border-box;padding:0 4px;text-align:center;border:1px solid #555;border-radius:8px;background:#121212;color:#f1f1f1;font:16px Roboto,Arial,sans-serif;";
+
+    // Sets the box to n and selects that many right away (0 unselects all).
+    const pick = n => {
+      nInput.value = String(Math.max(0, n));
+      scheduleAutoSelect(nInput.value, 0);
+    };
+
+    const presets = [2, 3, 4, 5, 6].map(n => {
+      const b = uiButton(String(n), () => pick(n), "width:36px;height:36px;padding:0;font-size:15px;");
+
+      b.dataset.ytcPreset = String(n);
+      b.title = `Select ${n} videos`;
+
+      return b;
+    });
+
+    const step = (text, delta, title) => {
+      const b = uiButton(
+        text,
+        () => pick((Math.floor(Number(nInput.value)) || 0) + delta),
+        "width:44px;height:36px;padding:0;font-size:24px;line-height:1;"
+      );
+
+      b.title = title;
+
+      return b;
+    };
 
     const filterPanel = buildFilterPanel();
 
@@ -3356,8 +3397,10 @@
     bar.append(
       count,
       small("Select all", selectAllMatching, "Select all loaded videos (matching the filter)"),
+      ...presets,
+      step("\u2212", -1, "One video less"),
       nInput,
-      small("Clear", clearSelection),
+      step("+", 1, "One video more"),
       small("Filter", () => {
         filterPanel.style.display = filterPanel.style.display === "none" ? "block" : "none";
       }),
@@ -3536,7 +3579,8 @@
     if (!selection.ids.length) {   // nothing ticked: take the number in the box and go
       cancelAutoSelect();
       barStatus("Selecting videos...");
-      await selectFirstN(Math.floor(Number(document.getElementById("ytc-n")?.value)) || 5);
+      const typed = document.getElementById("ytc-n")?.value;
+      await selectFirstN(typed ? Math.floor(Number(typed)) : 5);
     }
 
     if (!selection.ids.length) {
@@ -5724,7 +5768,10 @@
       align-items: center;
       gap: 2px;
       margin-left: 8px;
-      padding: 0;
+      padding: 2px 6px;
+      border-radius: 22px;
+      background: #282828;
+      box-shadow: 0 2px 8px rgba(0,0,0,.35);
       flex: 0 0 auto;
       position: relative;
       z-index: 100;
