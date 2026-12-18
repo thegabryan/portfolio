@@ -766,3 +766,10 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .linksdlg .tbsp { flex: 1; }
 .minipop { max-width: 360px; }
 .minipop label { display: grid; gap: 4px; margin: 6px 0; }
+
+/* AI buttons: one row, equal widths; names drop out when the row is too narrow */
+.linksdlg .airow { display: flex; gap: 4px; flex-wrap: nowrap; }
+.linksdlg .airow .chatlink { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 4px 4px; white-space: nowrap; overflow: hidden; }
+.linksdlg .airow .chatlink img { width: 16px; height: 16px; flex: none; }
+  .linksdlg .airow.noname .ainm { display: none; }
+.lastb.on { background: rgba(224,161,0,.2); }
