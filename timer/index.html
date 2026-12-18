@@ -101,7 +101,7 @@
   <h2>📋 Outreach lists</h2>
   <div id="lstWork" class="lstwork" hidden role="alert"><h4>Switch to 💼 Work now?</h4><div class="lwrow"><button type="button" class="go" data-go>Switch</button><button type="button" data-later>Not now</button></div></div>
   <input type="search" id="lstSearch" class="lstsearch" placeholder="🔍 Search everyone: name, link, email, notes, source, stage, saved links…" maxlength="120" autocomplete="off" aria-label="Search the outreach lists">
-  <div class="lstfrow"><div class="htabs lstfilters" id="lstFilters"></div><select id="lstSort" class="lstsortsel" aria-label="Sort the lists" title="Sort the lists"><option value="new">⇅ Newest added</option><option value="old">⇅ Oldest added</option><option value="last">⇅ Longest since last message</option><option value="name">⇅ Name A–Z</option><option value="lastfirst">⏬ Marked-last first</option></select></div>
+  <div class="lstfrow"><div class="htabs lstfilters" id="lstFilters"></div><select id="lstSort" class="lstsortsel" aria-label="Sort the lists" title="Sort the lists"><option value="new">🆕⬇️ Newest added</option><option value="old">🕰️⬆️ Oldest added</option><option value="last">📤⏳ Longest since last message</option><option value="name">🔤 Name A–Z</option><option value="subsd">👥⬇️ Most subscribers</option><option value="subsu">👥⬆️ Fewest subscribers</option><option value="lastfirst">⏬ Marked-last first</option></select></div>
   <div class="htabs lsttabs" id="lstTabs"></div>
   <div id="lstBody" class="lstbody"></div>
   <div class="drow"><span class="muted" id="feedMsg" style="margin-right:auto;align-self:center;font-size:12px"></span><button type="button" class="ghost" id="feedBtn" title="Look for new videos now (needs the Timer New Videos script)">🎬 Check videos</button><a id="clipBm" class="ghost chatlink" href="#" title="Drag this to your bookmarks bar. On any page, select text and click it to add the text to a channel's note.">📎 Outreach clip</a><button type="button" class="primary" id="lstClose">Close</button></div>
@@ -504,7 +504,7 @@
   var dayLbl = function (ms) { return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
   var leadHtml = function (f) {
     var pic = TSA.picFor(f), letter = (f.name || f.url || '?').replace(/^\W+/, '').charAt(0).toUpperCase() || '?';
-    return '<div class="lwho"><span class="av" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span><div class="lname"><b>' + linkify(f.name || f.url) + '</b>' + (TSA.emailsOf(f).length ? ' <span class="hasem" title="Email saved: ' + esc(TSA.emailsOf(f).join(', ')) + '">✉️</span>' : '') + (f.name && f.url ? ' <span class="muted">' + linkify(f.url) + '</span>' : '') + '</div></div>';
+    return '<div class="lwho"><span class="av" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span><div class="lname"><span class="bdgs"><i class="bd" title="' + (TSA.emailsOf(f).length ? 'Email saved: ' + esc(TSA.emailsOf(f).join(', ')) : '') + '">' + (TSA.emailsOf(f).length ? '✉️' : '') + '</i></span><b>' + linkify(f.name || f.url) + '</b>' + (TSA.subsFor(f) != null ? ' <span class="subsn" title="Subscribers: ' + TSA.subsFor(f).toLocaleString('en-US') + '">👥 ' + TSA.subsLabel(TSA.subsFor(f)) + '</span>' : '') + (f.name && f.url ? ' <span class="muted">' + linkify(f.url) + '</span>' : '') + '</div></div>';
   };
   function renderFollow() {
     var now = Date.now(), due = TSA.followDue(now), todo = TSA.todoList().length;
@@ -582,7 +582,9 @@
   try { lstSort = localStorage.getItem('tsa2_lstsort') || 'new'; } catch (e) {}
   var addedAt = function (x) { return x.added || x.started || 0; };
   var sortLst = function (arr) {   // arr of entries; sorted by the chosen order (the default is newest added)
-    var k = { 'new': function (a, b) { return addedAt(b) - addedAt(a); }, lastfirst: function (a, b) { return addedAt(b) - addedAt(a); }, old: function (a, b) { return addedAt(a) - addedAt(b); },
+    var k = { 'new': function (a, b) { return addedAt(b) - addedAt(a); }, lastfirst: function (a, b) { return addedAt(b) - addedAt(a); },
+      subsd: function (a, b) { var x = TSA.subsFor(a), y = TSA.subsFor(b); return (y == null ? -1 : y) - (x == null ? -1 : x); },
+      subsu: function (a, b) { var x = TSA.subsFor(a), y = TSA.subsFor(b); return (x == null ? 1e12 : x) - (y == null ? 1e12 : y); }, old: function (a, b) { return addedAt(a) - addedAt(b); },
       last: function (a, b) { return (a.stage ? TSA.lastSentAt(a) : addedAt(a)) - (b.stage ? TSA.lastSentAt(b) : addedAt(b)); },
       name: function (a, b) { return String(a.name || a.url || '').toLowerCase().localeCompare(String(b.name || b.url || '').toLowerCase()); } }[lstSort] || function () { return 0; };
     var by = arr.slice().sort(k);
@@ -802,6 +804,11 @@
       var m = e.data;
       if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'pics') return;
       if (TSA.setPics(m.pics)) { S = TSA.get(); lastLstHtml = ''; renderFollow(); }
+    });
+    window.addEventListener('message', function (e) {   // subscriber counts sent by the YouTube userscript
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'subs') return;
+      if (TSA.setSubs(m.subs)) { S = TSA.get(); lastLstHtml = ''; renderFollow(); }
     });
     window.addEventListener('message', function (e) {   // 💬 button on the capsule: link a web page (an AI chat) to a channel
       var m = e.data;
