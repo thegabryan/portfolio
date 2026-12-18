@@ -122,6 +122,7 @@
     if (!oc.vidNotified || typeof oc.vidNotified !== 'object' || Array.isArray(oc.vidNotified)) oc.vidNotified = {};   // videos already announced by a toast
     oc.vidSeeded = !!oc.vidSeeded;
     if (!(oc.feedAt > 0)) oc.feedAt = 0;
+    if (!oc.subs || typeof oc.subs !== 'object' || Array.isArray(oc.subs)) oc.subs = {};          // subscriber counts, by channel key
     if (!oc.pics || typeof oc.pics !== 'object' || Array.isArray(oc.pics)) oc.pics = {};          // channel profile picture links, by channel key
     ['todo', 'follow', 'seen'].forEach(function (k) { if (!Array.isArray(oc[k])) oc[k] = []; });   // 'To reach out' list, follow-up reminders, ids already applied from the userscript
     if (!Array.isArray(oc.sources) || !oc.sources.length) oc.sources = DEFAULT_SOURCES.slice();   // lead sources (Actively Hiring, YouTube, X ...)
@@ -1134,6 +1135,21 @@
     return groups.sort(function (a, b) { return (b.fav ? 1 : 0) - (a.fav ? 1 : 0); });
   }
   function markVideosNotified(ids) { var o = S.outreach; ids.forEach(function (id) { o.vidNotified[id] = Date.now(); }); save(); }
+  function subsFor(item) {
+    var p = S.outreach.subs || {}, ks = picKeys(item && item.name, item && item.url);
+    for (var i = 0; i < ks.length; i++) if (typeof p[ks[i]] === 'number') return p[ks[i]];
+    return null;
+  }
+  function setSubs(map) {
+    if (!map || typeof map !== 'object') return false;
+    var want = {};
+    S.outreach.todo.concat(S.outreach.follow).forEach(function (it) { picKeys(it.name, it.url).forEach(function (k) { want[k] = 1; }); });
+    var changed = false;
+    Object.keys(map).forEach(function (k) { var n = +map[k]; if (!want[k] || !isFinite(n) || n < 0 || S.outreach.subs[k] === n) return; S.outreach.subs[k] = Math.round(n); changed = true; });
+    if (changed) save();
+    return changed;
+  }
+  function subsLabel(n) { if (n == null) return ''; if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K'; return String(n); }
   function picFor(item) {
     var p = S.outreach.pics || {}, ks = picKeys(item && item.name, item && item.url);
     for (var i = 0; i < ks.length; i++) if (p[ks[i]]) return p[ks[i]];
@@ -1963,7 +1979,7 @@
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     setNoteLine: setNoteLine, setLast: setLast, setNextDue: setNextDue, setMsgCounts: setMsgCounts, lastSentAt: lastSentAt, noteUnseen: noteUnseen, exportAll: exportAll, importText: importText,
     audio: audio, audioReady: audioReady, testSound: testSound, beep: beep, nudgeBeep: nudgeBeep, alarmStart: alarmStart, alarmStop: alarmStop,
-    setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
+    setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, subsFor: subsFor, setSubs: setSubs, subsLabel: subsLabel, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
     dailySummary: dailySummary, sendSummary: sendSummary,
     KEY: KEY, CHRONO_KEY: CHRONO_KEY
   };

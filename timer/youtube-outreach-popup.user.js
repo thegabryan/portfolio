@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.13
+// @version      2.14
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -52,7 +52,7 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
+  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
@@ -213,7 +213,14 @@
       picsSig = sig; picsAt = Date.now();
       window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'pics', pics: flat }, location.origin);
     };
-    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); deliverDels(); if (isTimerMain) sendPics(); }, 2500);
+    let subsSig = '';
+    const sendSubs = () => {
+      const m = readMap(K.subs), flat = {};
+      for (const [k, v] of Object.entries(m)) if (v && typeof v.n === 'number') flat[k] = v.n;
+      const sig = JSON.stringify(flat); if (sig === '{}' || sig === subsSig) return;
+      subsSig = sig; window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'subs', subs: flat }, location.origin);
+    };
+    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); deliverDels(); if (isTimerMain) { sendPics(); sendSubs(); } }, 2500);
     scanKnown(); setTimeout(deliver, 1200);
   }
 
@@ -286,9 +293,26 @@
       }
       return '';
     }
+    // Subscriber count: read from the channel page header (nothing is requested from YouTube), saved when the channel is first seen and refreshed after 30 days
+    function readSubs(ch) {
+      const hdr = document.querySelector('yt-page-header-renderer, #channel-header, ytd-c4-tabbed-header-renderer');
+      const tx = String((hdr && hdr.innerText) || '').toLowerCase();
+      if (!tx || !(tx.includes(String(ch.urlKey || '').replace(/^channel\//, '@').toLowerCase()) || tx.includes(String(ch.name || '').toLowerCase().slice(0, 24)))) return null;   // header still shows another channel
+      const m = /([\d.,]+)\s*([kmb])?\s+subscribers?\b/i.exec(tx); if (!m) return null;
+      const n = parseFloat(m[1].replace(/,/g, '')); if (!isFinite(n)) return null;
+      return Math.round(n * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1));
+    }
+    function saveSubs(ch) {
+      const sm = readMap(K.subs), ks = ch.keys;
+      if (ks.every(k => sm[k] && Date.now() - sm[k].t < 30 * 864e5)) return;
+      const n = readSubs(ch); if (n == null) return;
+      ks.forEach(k => { sm[k] = { n, t: Date.now() }; });
+      set(K.subs, Object.fromEntries(Object.entries(sm).sort((a, b) => b[1].t - a[1].t).slice(0, 400)));
+    }
     let picDoneFor = '';
     function savePic() {   // remember the picture for this channel (also when it is already in a list)
       const ch = readChannel(); if (!ch || !ch.name) return;
+      try { saveSubs(ch); } catch { /* optional */ }
       const pic = readPic(); if (!pic) return;
       picDoneFor = ch.urlKey;
       const pm = readMap(K.pics), ks = [...ch.keys, 'n:' + ch.name.toLowerCase()];
