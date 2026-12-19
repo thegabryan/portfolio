@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.14
+// @version      2.15
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -52,7 +52,7 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
+  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', tdl: P + 'tdl:v1', open: P + 'open:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
@@ -213,6 +213,23 @@
       picsSig = sig; picsAt = Date.now();
       window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'pics', pics: flat }, location.origin);
     };
+    // Transcripts taken by the Transcript Controls script on YouTube: kept here (video id, time, channel id/handle) and handed to the timer page
+    window.addEventListener('message', ev => {
+      const m = ev.data;
+      if (ev.source !== window || ev.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'ytc' || (m.type !== 'dl' && m.type !== 'done')) return;
+      if (!/(^|\.)youtube\.com$/.test(location.hostname)) return;
+      const uc = /^UC[\w-]{22}$/.test(String(m.uc || '')) ? m.uc : '', h = String(m.h || '').toLowerCase().slice(0, 80);
+      if (m.type === 'dl' && /^[\w-]{11}$/.test(String(m.vid))) {
+        const all = readMap(K.tdl); all[m.vid] = { t: +m.t || Date.now(), uc, h };
+        set(K.tdl, Object.fromEntries(Object.entries(all).sort((a, b) => b[1].t - a[1].t).slice(0, 3000)));
+      } else if (m.type === 'done') set(K.open, { uc, h, t: Date.now() });
+    });
+    let tdlSig = '';
+    const sendTdl = () => {
+      const tdl = readMap(K.tdl), open = get(K.open, null), sig = JSON.stringify([Object.keys(tdl).length, open && open.t]);
+      if (sig === tdlSig) return; tdlSig = sig;
+      window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'tdl', tdl, open }, location.origin);
+    };
     let subsSig = '';
     const sendSubs = () => {
       const m = readMap(K.subs), flat = {};
@@ -220,7 +237,7 @@
       const sig = JSON.stringify(flat); if (sig === '{}' || sig === subsSig) return;
       subsSig = sig; window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'subs', subs: flat }, location.origin);
     };
-    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); deliverDels(); if (isTimerMain) { sendPics(); sendSubs(); } }, 2500);
+    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); deliverDels(); if (isTimerMain) { sendPics(); sendSubs(); sendTdl(); } }, 2500);
     scanKnown(); setTimeout(deliver, 1200);
   }
 

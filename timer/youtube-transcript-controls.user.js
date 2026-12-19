@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Transcript Controls for Channels
 // @namespace    me
-// @version      4.8.1
+// @version      4.9.0
 // @description  YouTube export: one video (info, stats, comments, transcript) or many videos from a channel page (checkboxes, batch export, results/report popup).
 // @match        https://www.youtube.com/*
 // @match        https://www.youtube.com/shorts/*
@@ -313,6 +313,28 @@
   // ==================================================
   // VIDEO INFORMATION
   // ==================================================
+
+  // ---- transcripts taken: remembered on this browser (video id -> time) and told to the Outreach Popup script, which hands them to your timer page ----
+  const DL_KEY = "ytc:dl:v1";
+  function dlLoad() { try { return JSON.parse(localStorage.getItem(DL_KEY) || "{}") || {}; } catch { return {}; } }
+  function channelRefs() {
+    let uc = "", h = "";
+    try { uc = getPlayerResponse()?.videoDetails?.channelId || ""; } catch { /* ignore */ }
+    const a = document.querySelector("ytd-watch-metadata ytd-channel-name a[href^='/@'], ytd-video-owner-renderer a[href^='/@']");
+    const m = a && /^\/(@[^/?#]+)/.exec(a.getAttribute("href") || "");
+    if (m) { try { h = decodeURIComponent(m[1]).toLowerCase(); } catch { h = m[1].toLowerCase(); } }
+    return { uc, h };
+  }
+  function markDl(videoId, fallbackH) {
+    if (!/^[\w-]{11}$/.test(String(videoId || ""))) return;
+    const t = Date.now(), all = dlLoad();
+    all[videoId] = t;
+    const keep = Object.entries(all).sort((x, y) => y[1] - x[1]).slice(0, 3000);
+    try { localStorage.setItem(DL_KEY, JSON.stringify(Object.fromEntries(keep))); } catch { /* full or blocked */ }
+    const r = videoId === getVideoId() ? channelRefs() : { uc: "", h: "" };
+    if (!r.h && !r.uc && fallbackH) r.h = fallbackH;
+    window.postMessage({ channel: "timer-bridge", from: "ytc", type: "dl", vid: videoId, t, uc: r.uc, h: r.h }, location.origin);
+  }
 
   function getVideoId() {
     const fromQuery = new URL(location.href).searchParams.get("v");
@@ -1339,6 +1361,7 @@
 
     try {
       cachedSegments = await transcriptPromise;
+      try { markDl(videoId); } catch { /* optional */ }
       return cachedSegments;
     } catch (error) {
       transcriptPromise = null;
@@ -3093,6 +3116,34 @@
     }
   }
 
+  // ✓ on the thumbnails of videos whose transcript was already taken, and when the last one was taken from this channel
+  function markGrid() {
+    const dl = dlLoad();
+    let last = 0, n = 0;
+    document.querySelectorAll(ITEM_SELECTOR).forEach(el => {
+      const id = itemVideoId(el);
+      if (!id) return;
+      const t = dl[id];
+      let b = el.querySelector(":scope > .ytc-done");
+      if (!t) { if (b) b.remove(); return; }
+      last = Math.max(last, t); n++;
+      if (!b) {
+        b = document.createElement("div");
+        b.className = "ytc-done";
+        b.textContent = "✓";
+        b.style.cssText = "position:absolute;top:8px;right:8px;z-index:5;background:#1f9d55;color:#fff;font:700 13px/1 sans-serif;padding:4px 6px;border-radius:6px;pointer-events:none;";
+        if (getComputedStyle(el).position === "static") el.style.position = "relative";
+        el.appendChild(b);
+      }
+      b.title = "Transcript taken " + new Date(t).toLocaleString();
+    });
+    const bar = document.getElementById(BAR_ID);
+    if (!bar) return;
+    let s = document.getElementById("ytc-lasttx");
+    if (!s) { s = document.createElement("span"); s.id = "ytc-lasttx"; s.style.cssText = "font-size:12px;color:#9be28f;white-space:nowrap;"; bar.insertBefore(s, bar.firstChild); }
+    s.textContent = last ? "📝 last transcript " + new Date(last).toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " · ✓ " + n : "";
+  }
+
   function decorateGrid() {
     if (!isChannelListPage()) return;
 
@@ -3142,6 +3193,8 @@
         el.appendChild(cb);
         added = true;
       });
+
+    markGrid();
 
     if (added) {
       refreshSelectionUi();
@@ -3617,6 +3670,7 @@
       content: settings.batchContent,
       returnUrl: location.href,
       channelName: channelNameFromTitle(),
+      chH: (/^\/(@[^/?#]+)/.exec(location.pathname) || [])[1] ? decodeURIComponent(/^\/(@[^/?#]+)/.exec(location.pathname)[1]).toLowerCase() : "",
       ids,
       items,
       todo: ids.filter(id => !reuse.includes(id)),
@@ -3938,6 +3992,7 @@
     }
 
     batch.results[id] = result;
+    if ((result.status === "ok" || result.status === "partial") && batch.content !== "comments") { try { markDl(id, batch.chH); } catch { /* optional */ } }
     batch.pos++;
     putBatch(batch);
 
@@ -6115,6 +6170,9 @@
         const segments = await getTranscriptSegments(() => {});
         downloadFile(buildSubtitleText(segments), "txt", TXT_MIME, " - subtitles");
         try { sessionStorage.removeItem("ytc-auto"); } catch { /* ignore */ }
+        const r = channelRefs();
+        window.postMessage({ channel: "timer-bridge", from: "ytc", type: "done", uc: r.uc, h: r.h }, location.origin);   // fallback route (Outreach Popup script)
+        try { window.opener && window.opener.postMessage({ channel: "timer-bridge", from: "ytc", type: "open-info", uc: r.uc, h: r.h }, "*"); window.opener && window.opener.focus(); } catch { /* ignore */ }
         await sleep(2500);
         window.close();   // only works for a window the timer site opened; otherwise it simply stays
       } catch (error) {
