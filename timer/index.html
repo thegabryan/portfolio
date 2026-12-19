@@ -121,7 +121,7 @@
   <h2>📋 Outreach lists</h2>
   <div id="lstWork" class="lstwork" hidden role="alert"><h4>Switch to 💼 Work now?</h4><div class="lwrow"><button type="button" class="go" data-go>Switch</button><button type="button" data-later>Not now</button></div></div>
   <input type="search" id="lstSearch" class="lstsearch" placeholder="🔍 Search everyone: name, link, email, notes, source, stage, saved links…" maxlength="120" autocomplete="off" aria-label="Search the outreach lists">
-  <div class="lstfrow"><div class="htabs lstfilters" id="lstFilters"></div><select id="lstSort" class="lstsortsel" aria-label="Sort the lists" title="Sort the lists"><option value="new">🆕⬇️ Newest added</option><option value="old">🕰️⬆️ Oldest added</option><option value="last">📤⏳ Longest since last message</option><option value="name">🔤 Name A–Z</option><option value="subsd">👥⬇️ Most subscribers</option><option value="subsu">👥⬆️ Fewest subscribers</option><option value="lastfirst">⏬ Marked-last first</option></select></div>
+  <div class="lstfrow"><div class="htabs lstfilters" id="lstFilters"></div><select id="lstEmail" class="lstsortsel" aria-label="Email filter" title="Filter by email"><option value="">✉️ All</option><option value="em">✉️ Has email</option><option value="noem">📭 No email</option></select><select id="lstSort" class="lstsortsel" aria-label="Sort the lists" title="Sort the lists"><option value="new">🆕⬇️ Newest added</option><option value="old">🕰️⬆️ Oldest added</option><option value="last">📤⏳ Longest since last message</option><option value="name">🔤 Name A–Z</option><option value="subsd">👥⬇️ Most subscribers</option><option value="subsu">👥⬆️ Fewest subscribers</option><option value="lastfirst">⏬ Marked-last first</option></select></div>
   <div class="htabs lsttabs" id="lstTabs"></div>
   <div id="lstBody" class="lstbody"></div>
   <div class="drow"><span class="muted" id="feedMsg" style="margin-right:auto;align-self:center;font-size:12px"></span><button type="button" class="ghost" id="feedBtn" title="Look for new videos now (needs the Timer New Videos script)">🎬 Check videos</button><a id="clipBm" class="ghost chatlink" href="#" title="Drag this to your bookmarks bar. On any page, select text and click it to add the text to a channel's note.">📎 Outreach clip</a><button type="button" class="primary" id="lstClose">Close</button></div>
@@ -638,12 +638,14 @@
     if (kind === 'todo') star += '<button type="button" class="ghost lastb' + (x.last ? ' on' : '') + '" data-last="' + x.id + '" title="' + (x.last ? 'Marked: reach out to this one last (click to remove)' : 'Reach out to this one last (it goes to the bottom of the list)') + '" aria-pressed="' + !!x.last + '">' + (x.last ? '⏬' : '⬇️') + '</button>';
     return '<div class="lrow lrow2' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + (flashId === x.id ? ' lflash' : '') + '" data-id="' + esc(x.id) + '"><div class="lmain">' + leadHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div><div class="lrest">' + muted + '</div></div>';
   }
-  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['em', '✉️ Has email'], ['noem', '📭 No email'], ['A', 'Waiting for reply'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested'], ['wait', '⏳ Revisit later']];
-  var FILTER_TABS = { 'new': 1, fav: 1, em: 1, noem: 1 };   // shown in their own thin row above the process tabs
-  var lstQ = '', flashId = '', lstSort = 'new';
+  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested'], ['wait', '⏳ Revisit later']];
+  var FILTER_TABS = { 'new': 1, fav: 1 };   // shown in their own thin row above the process tabs
+  var lstQ = '', flashId = '', lstSort = 'new', lstEm = '';
+  try { lstEm = localStorage.getItem('tsa2_lstem') || ''; } catch (e) {}
   try { lstSort = localStorage.getItem('tsa2_lstsort') || 'new'; } catch (e) {}
   var addedAt = function (x) { return x.added || x.started || 0; };
-  var sortLst = function (arr) {   // arr of entries; sorted by the chosen order (the default is newest added)
+  var sortLst = function (arr) {   // arr of entries; filtered by the email choice, then sorted by the chosen order (the default is newest added)
+    if (lstEm) arr = arr.filter(function (x) { return !!TSA.emailsOf(x).length === (lstEm === 'em'); });
     var k = { 'new': function (a, b) { return addedAt(b) - addedAt(a); }, lastfirst: function (a, b) { return addedAt(b) - addedAt(a); },
       subsd: function (a, b) { var x = TSA.subsFor(a), y = TSA.subsFor(b); return (y == null ? -1 : y) - (x == null ? -1 : x); },
       subsu: function (a, b) { var x = TSA.subsFor(a), y = TSA.subsFor(b); return (x == null ? 1e12 : x) - (y == null ? 1e12 : y); }, old: function (a, b) { return addedAt(a) - addedAt(b); },
@@ -707,9 +709,6 @@
     } else if (lstTab === 'fav') {
       var fv = sortLst(td.filter(function (x) { return x.fav; }).concat(fl.filter(function (x) { return x.fav; }))).map(function (x) { return x.stage ? followRow(x, now) : todoRow(x); });
       html = fv.length ? fv.join('') : '<p class="muted">No favorites yet. Press ☆ on a creator to add one.</p>';
-    } else if (lstTab === 'em' || lstTab === 'noem') {
-      var want = lstTab === 'em', ev = sortLst(td.concat(fl).filter(function (x) { return !!TSA.emailsOf(x).length === want; })).map(function (x) { return x.stage ? followRow(x, now) : todoRow(x); });
-      html = ev.length ? ev.join('') : '<p class="muted">Nobody here.</p>';
     } else if (lstTab === 'todo') {
       html = '<form id="todoForm" class="todoform"><input id="tdName" type="text" maxlength="120" placeholder="Name"><input id="tdUrl" type="text" maxlength="300" placeholder="Channel link"><input id="tdNote" type="text" maxlength="1000" placeholder="Note (optional)"><select id="tdSrc" aria-label="Source"><option value="">Source (auto)</option>' + TSA.pipeSources().map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '</select><button class="primary" type="submit">Add</button></form>' +
         (td.length ? sortLst(td).map(todoRow).join('') : '<p class="muted">Nobody on the list. The YouTube userscript adds channels here, or add one above.</p>');
@@ -753,6 +752,7 @@
       if (t.hasAttribute('data-go')) { TSA.alarmStop(); TSA.switchTo('work'); S = TSA.get(); renderAll(); showNotice('Switched to Work ✓'); }
     });
     var open = function (tab) { var wasOpen = $('lstDlg').open; tab = tab === 'follow' ? 'due' : tab === 'done' ? 'D' : tab; if (tab) { lstTab = tab; lstQ = ''; $('lstSearch').value = ''; } lastLstHtml = ''; paintLists(); if (!$('lstDlg').open) { $('lstDlg').showModal(); var hh = $('lstDlg').querySelector('h2'); if (hh) { hh.setAttribute('tabindex', '-1'); hh.focus({ preventScroll: true }); } } if (!wasOpen) askWork(); };
+    $('lstEmail').value = lstEm; $('lstEmail').addEventListener('change', function () { lstEm = this.value; try { localStorage.setItem('tsa2_lstem', lstEm); } catch (e) {} lastLstHtml = ''; paintLists(); });
     $('lstSort').value = lstSort; $('lstSort').addEventListener('change', function () { lstSort = this.value; try { localStorage.setItem('tsa2_lstsort', lstSort); } catch (e) {} lastLstHtml = ''; paintLists(); });
     $('lstSearch').addEventListener('input', function () { lstQ = this.value; paintLists(); });
     $('lstSearch').addEventListener('keydown', function (e) { if (e.key === 'Escape' && this.value) { e.stopPropagation(); e.preventDefault(); this.value = ''; lstQ = ''; paintLists(); } });
