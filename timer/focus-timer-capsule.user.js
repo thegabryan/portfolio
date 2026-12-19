@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.22
+// @version      2.23
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -134,7 +134,7 @@
       const since = +L.since || 0, cnt = (Array.isArray(o.clicks) ? o.clicks : []).filter(ms => ms >= since).length;
       const nxt = (Array.isArray(o.todo) ? o.todo : [])[0];
       const leads = [].concat(Array.isArray(o.todo) ? o.todo : [], Array.isArray(o.follow) ? o.follow : []).map(x => String(x.url || '').slice(0, 300)).filter(Boolean);
-      const pub = { on: !!L.on, hosts: Array.isArray(L.hosts) ? L.hosts.slice(0, 80) : [], allowYt: L.allowYt !== false, sched: L.sched || {}, freeUntil: +L.freeUntil || 0,
+      const pub = { allow: Array.isArray(L.allow) ? L.allow.slice(0, 100) : [], on: !!L.on, hosts: Array.isArray(L.hosts) ? L.hosts.slice(0, 80) : [], allowYt: L.allowYt !== false, sched: L.sched || {}, freeUntil: +L.freeUntil || 0,
         toward: L.on ? Math.max(0, cnt - (+L.used || 0)) : 0, every: +L.every || 5, mins: +L.mins || 20,
         next: nxt ? { name: String(nxt.name || nxt.url || '').slice(0, 60), url: String(nxt.url || '').slice(0, 300) } : null, leads, goal: +o.goal || 0 };
       const sig = JSON.stringify(pub);
@@ -920,7 +920,10 @@
         // keep media quiet while blocked
         if (mine && !free) {
           let allowed = false;
-          if (L.allowYt && hostMatch('youtube.com')) { const k = ytKey(); allowed = !!k && leadKeys(L).has(k); }
+          if (L.allowYt && hostMatch('youtube.com')) {
+            const k = ytKey(), al = new Set(L.allow || []), vid = new URLSearchParams(location.search).get('v') || ((/^\/(?:shorts|live)\/([\w-]{11})/.exec(location.pathname) || [])[1]) || '';
+            allowed = (!!k && (leadKeys(L).has(k) || al.has(k))) || (!!vid && al.has('v:' + vid));
+          }
           if (!allowed) {
             if (!overlay) { overlay = mk(); document.documentElement.appendChild(overlay.el); }
             const q = s => overlay.r.querySelector(s);
