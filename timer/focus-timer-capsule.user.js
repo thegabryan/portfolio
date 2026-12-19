@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.20
+// @version      2.21
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -55,7 +55,7 @@
   const K = {
     state: P + 'state:v1', sent: P + 'sent:v1', outbox: P + 'outbox:v1', pos: P + 'pos:v1',
     sites: P + 'sites:v1', sitesAt: P + 'sites-at:v1', snooze: P + 'snooze:v1', cmd: P + 'cmd:v1',
-    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1', aip: P + 'ai-pending:v1'
+    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', gpt: P + 'gptlimit:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1', aip: P + 'ai-pending:v1'
   };
   const META = {
     work: ['💼', 'Work'], paused: ['⏸️', 'Paused'], workflow: ['🛠️', 'Workflow'],
@@ -276,6 +276,9 @@
     };
     if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(K.cmd, handleCmd);
     setInterval(handleCmd, 1000);
+    // ChatGPT "try again" time seen on chatgpt.com: the timer page keeps one alarm for it
+    const sendGpt = () => { const g = get(K.gpt, null); if (g && g.at > Date.now()) window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'alarm', id: 'chatgpt-reset', at: g.at, label: g.label || 'ChatGPT limit resets' }, location.origin); };
+    setInterval(sendGpt, 5000); setTimeout(sendGpt, 1500);
 
     if (typeof GM_registerMenuCommand === 'function') {
       GM_registerMenuCommand('Send ALL past timer notes to Url Notes', () => {
@@ -645,7 +648,8 @@
       set(K.chans, list);
     };
     // a new AI chat (Claude / ChatGPT / Gemini) opened from the timer's AI button gets linked to that creator once it has its own address
-    const AI_CHAT = { 'claude.ai': /^\/chat\/[\w-]{8,}/, 'chatgpt.com': /^\/c\/[\w-]{8,}/, 'gemini.google.com': /^\/app\/[\w-]{8,}/ };
+    const AI_CHAT = { 'claude.ai': /^\/chat\/[\w-]{8,}/, 'chatgpt.com': /^\/c\/[\w-]{8,}/, 'gemini.google.com': /^\/app\/[\w-]{8,}/,
+      'grok.com': /^\/c\/[\w-]{8,}/, 'manus.im': /^\/app\/[\w-]{8,}/, 'aistudio.google.com': /^\/prompts\/(?!new_chat)[\w-]{8,}/, 'www.perplexity.ai': /^\/search\/(?!new\b)[\w.-]{6,}/, 'perplexity.ai': /^\/search\/(?!new\b)[\w.-]{6,}/ };
     try {   // the timer's AI button also puts the creator in the address (#ftc=...), so nothing depends on the timer page's message
       const hm = /[#&]ftc=([^&]+)/.exec(location.hash);
       if (hm && AI_CHAT[location.hostname] && !AI_CHAT[location.hostname].test(location.pathname)) set(K.aip, { id: decodeURIComponent(hm[1]), host: location.hostname, ts: Date.now(), send: 1 });
@@ -835,6 +839,34 @@
       closeAll();   // the timer is changed, so the popup is done
     });
 
+    // ---------- ChatGPT limit: an alarm on the timer site for the "try again" time ----------
+    if (location.hostname === 'chatgpt.com') {
+      const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+      const parseWhen = txt => {
+        const m = /try again (?:on |at )?(?:([A-Za-z]{3})[a-z]*\.? (\d{1,2}),? )?(?:at )?(\d{1,2}):(\d{2})\s*([AP]M)/i.exec(txt); if (!m) return 0;
+        let h = Number(m[3]) % 12; if (/pm/i.test(m[5])) h += 12;
+        const now = new Date(), d = new Date(now.getFullYear(), m[1] ? MON[m[1].toLowerCase()] : now.getMonth(), m[2] ? Number(m[2]) : now.getDate(), h, Number(m[4]), 0, 0);
+        if (m[1] && d.getTime() < now.getTime() - 864e5) d.setFullYear(d.getFullYear() + 1);
+        else if (!m[1] && d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+        return d.getTime();
+      };
+      const scanLimit = () => {
+        for (const h of document.querySelectorAll('h3, h2, [role="alert"], [role="dialog"]')) {
+          if (!/reached the limit|reached your limit/i.test(h.textContent || '')) continue;
+          let el = h; for (let i = 0; i < 4 && el && !/try again/i.test(el.textContent || ''); i++) el = el.parentElement;
+          const at = el ? parseWhen(el.textContent || '') : 0;
+          if (at && at > Date.now()) { const old = get(K.gpt, null); if (!old || old.at !== at) set(K.gpt, { at, label: 'ChatGPT limit resets' }); return; }
+        }
+      };
+      setInterval(scanLimit, 4000);
+    }
+
+    // ---------- hide the pill in this tab until the page is reloaded (bookmarklet or Tampermonkey menu) ----------
+    const hidePill = () => { host.style.display = 'none'; promptEl.classList.remove('show'); try { document.documentElement.setAttribute('data-ftc-hidden', '1'); } catch { /* ignore */ } };
+    window.addEventListener('ftc-hide', hidePill);
+    new MutationObserver(() => { if (document.documentElement.hasAttribute('data-ftc-hide')) hidePill(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ftc-hide'] });
+    if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Hide the capsule in this tab until reload', hidePill);
+
     // ---------- the "switch timer?" prompt ----------
     const switchTo = act => {
       const s = freshState(), id = `c-${Date.now().toString(36)}`;
@@ -856,7 +888,8 @@
       if (s && s.act === act) return;
       setHTML(promptEl, `<h4>Switch to ${META[act][0]} ${META[act][1]} now?</h4><div class="row"><button class="go" data-go>Switch</button><button data-later>Not now</button><button data-never title="No more questions in this tab until you close it">Don't ask in this tab</button></div>`);
       promptEl.classList.add('show'); layoutPops();
-      setTimeout(() => promptEl.classList.remove('show'), PROMPT_SECONDS * 1000);   // disappears by itself (no snooze)
+      // stays until you press a button (or the timer is switched to this activity some other way)
+      const watch = setInterval(() => { const s2 = freshState(); if (!promptEl.classList.contains('show')) clearInterval(watch); else if (s2 && s2.act === act) { promptEl.classList.remove('show'); clearInterval(watch); } }, 2000);
     };
     promptEl.addEventListener('click', e => {
       const t = e.target.closest('button'); if (!t) return;
