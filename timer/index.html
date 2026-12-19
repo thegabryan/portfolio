@@ -49,7 +49,8 @@
 </dialog>
 <dialog id="setDlg" class="lstdlg setdlg">
   <h2>⚙️ Settings</h2>
-  <div class="setgrid">
+  <div class="settabs" id="setTabs" role="tablist"></div>
+  <div class="setgrid" id="sec-general" data-sec="General">
       <label class="switch"><input id="auto" type="checkbox"><span>Auto-restart each hour (short beep, +1 point)</span></label>
       <label class="vol">🔊 <input id="vol" type="range" min="0" max="100" step="5" aria-label="Volume"><output id="volVal">50%</output></label>
       <label class="sel">Beep every
@@ -69,7 +70,7 @@
     
       <label class="sel" title="How many outreaches you want to do each day. Shown in the Outreach today box.">Daily outreach goal <input id="goalInput" type="number" min="1" max="9999" inputmode="numeric" style="width:70px"></label>
   </div>
-  <h3 class="fuh">🔁 Follow-ups</h3>
+  <h3 class="fuh" id="sec-fu" data-sec="Follow-ups">🔁 Follow-ups</h3>
   <p class="muted fuhint">Days to wait before each follow-up, one number each: "2, 2, 3" = 3 follow-ups, 2 days after you reached out, then 2, then 3 days after the previous one. Changes apply to everyone in the lists.</p>
   <div class="setgrid fugrid">
       <label class="sel">Waiting for reply <input id="fuA" type="text" maxlength="80" aria-label="Days for each follow-up while waiting for a reply"></label>
@@ -81,7 +82,7 @@
       <label class="sel">Max revisits <input id="fuMax" type="number" min="0" max="99" inputmode="numeric" style="width:70px"> <span class="muted">0 = no limit</span></label>
       <button type="button" class="ghost" id="fuReset">Reset to defaults</button>
   </div>
-  <h3 class="fuh">🔒 Outreach Lock</h3>
+  <h3 class="fuh" id="sec-lock" data-sec="Lock">🔒 Outreach Lock</h3>
   <p class="muted fuhint">While it is on, your distraction sites are blocked on every tab (needs the Focus Timer Capsule script). Every N first outreaches you log (follow-ups don't count) earn M minutes of free time. Outreach pages and the YouTube channels in your lists stay open.</p>
   <div class="setgrid lkgrid">
     <label class="switch"><input id="lkOn" type="checkbox"><span>Lock is on</span></label>
@@ -94,14 +95,14 @@
     <div class="muted" id="lkNote" hidden>🔐 While the lock is on these settings are frozen. Turning it off takes a 2 minute wait and a typed reason.</div>
     <div class="muted" id="lkLog"></div>
   </div>
-  <h3 class="fuh">🏷️ Lead sources</h3>
+  <h3 class="fuh" id="sec-src" data-sec="Sources">🏷️ Lead sources</h3>
   <p class="muted fuhint">Where your outreach leads come from (Hacker News, YouTube…). You pick one for each channel, also from the timer pill. Removing one does not change channels that already have it.</p>
   <div class="srcl" id="srcList"></div>
   <div class="srcadd"><input id="srcNew" type="text" maxlength="40" placeholder="Add a source" aria-label="New source"><button type="button" class="ghost" id="srcAdd">Add</button></div>
-  <h3 class="fuh">🧩 Userscripts</h3>
+  <h3 class="fuh" id="sec-scr" data-sec="Userscripts">🧩 Userscripts</h3>
   <p class="muted fuhint">Versions of your Tampermonkey scripts compared with the ones hosted here. Open this page with the scripts on to see them.</p>
   <div class="scrl" id="scrList"><span class="muted">No script has reported yet.</span></div>
-  <div class="rx" id="rangeExp"></div>
+  <div class="rx" id="rangeExp" data-sec="Backup"></div>
   <div class="drow"><button type="button" class="primary" id="setClose">Close</button></div>
 </dialog>
 
@@ -1556,6 +1557,23 @@
     var hd = document.createElement('div'); hd.className = 'setdatahead muted'; hd.textContent = 'Backup and notes';
     t.className = 'tools setdata'; t.removeAttribute('aria-label');
     var dlg = $('setDlg'); dlg.insertBefore(hd, dlg.querySelector('.drow')); dlg.insertBefore(t, dlg.querySelector('.drow'));
+  })();
+  /* Settings: tabs at the top jump to a section */
+  (function () {
+    var dlg = $('setDlg'), bar = $('setTabs'), secs = [].slice.call(dlg.querySelectorAll('[data-sec]'));
+    secs.forEach(function (s) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = s.dataset.sec; b.dataset.to = s.id;
+      b.addEventListener('click', function () { s.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+      bar.appendChild(b);
+    });
+    function mark() {
+      var top = dlg.getBoundingClientRect().top + 70, cur = secs[0];
+      secs.forEach(function (s) { if (s.getBoundingClientRect().top <= top) cur = s; });
+      if (dlg.scrollTop + dlg.clientHeight >= dlg.scrollHeight - 4) cur = secs[secs.length - 1];
+      [].forEach.call(bar.children, function (b) { b.classList.toggle('on', b.dataset.to === cur.id); });
+    }
+    dlg.addEventListener('scroll', mark); dlg.addEventListener('toggle', mark);
+    $('setBtn').addEventListener('click', function () { setTimeout(function () { dlg.scrollTop = 0; mark(); }, 30); });
   })();
   setTimeout(function () { TSA.maybeAutoBackup(); S = TSA.get(); }, 2500);   // once a day, on the first open
   if (!TSA.storageOK()) showNotice('Your browser is blocking storage, so nothing will be saved. Try a normal (non-private) window.');
