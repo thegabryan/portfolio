@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.21
+// @version      2.22
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -55,7 +55,7 @@
   const K = {
     state: P + 'state:v1', sent: P + 'sent:v1', outbox: P + 'outbox:v1', pos: P + 'pos:v1',
     sites: P + 'sites:v1', sitesAt: P + 'sites-at:v1', snooze: P + 'snooze:v1', cmd: P + 'cmd:v1',
-    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', gpt: P + 'gptlimit:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1', aip: P + 'ai-pending:v1'
+    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', gpt: P + 'gptlimit:v1', lock: P + 'lock:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1', aip: P + 'ai-pending:v1'
   };
   const META = {
     work: ['💼', 'Work'], paused: ['⏸️', 'Paused'], workflow: ['🛠️', 'Workflow'],
@@ -127,6 +127,18 @@
       const n = String(it.name || '').replace(/\s+/g, ' ').trim().toLowerCase(); if (n) ks.push('n:' + n);
       for (const k of ks) if (pics[k]) return pics[k];
       return '';
+    };
+    // 🔒 Outreach Lock: the timer page shares its settings and progress with the capsule on the other pages
+    const publishLock = data => {
+      const o = data && data.outreach, L = o && o.lock; if (!L) return;
+      const since = +L.since || 0, cnt = (Array.isArray(o.clicks) ? o.clicks : []).filter(ms => ms >= since).length;
+      const nxt = (Array.isArray(o.todo) ? o.todo : [])[0];
+      const leads = [].concat(Array.isArray(o.todo) ? o.todo : [], Array.isArray(o.follow) ? o.follow : []).map(x => String(x.url || '').slice(0, 300)).filter(Boolean);
+      const pub = { on: !!L.on, hosts: Array.isArray(L.hosts) ? L.hosts.slice(0, 80) : [], allowYt: L.allowYt !== false, sched: L.sched || {}, freeUntil: +L.freeUntil || 0,
+        toward: L.on ? Math.max(0, cnt - (+L.used || 0)) : 0, every: +L.every || 5, mins: +L.mins || 20,
+        next: nxt ? { name: String(nxt.name || nxt.url || '').slice(0, 60), url: String(nxt.url || '').slice(0, 300) } : null, leads, goal: +o.goal || 0 };
+      const sig = JSON.stringify(pub);
+      if (sig !== get(K.lock + ':sig', '')) { set(K.lock, pub); set(K.lock + ':sig', sig); }
     };
     const publishChannels = data => {
       const o = data && data.outreach; if (!o) return;
@@ -207,6 +219,7 @@
       if (sig !== lastSig) { lastSig = sig; set(K.state, state); }
 
       publishChannels(data);
+      publishLock(data);
       publishStats(data);
 
       const items = noteItems(data);
@@ -860,6 +873,88 @@
       };
       setInterval(scanLimit, 4000);
     }
+
+    // ---------- 🔒 Outreach Lock: blocks the distraction sites until you earn free time ----------
+    (() => {
+      const lh = location.hostname.replace(/^www\./, '').toLowerCase();
+      const hostMatch = h => lh === h || lh.endsWith('.' + h);
+      let overlay = null, chip = null;
+      const lockInfo = () => get(K.lock, null);
+      const inSched = (L, now) => {
+        if (!L.sched || !L.sched.on) return true;
+        const d = new Date(now), m = d.getHours() * 60 + d.getMinutes(), f = String(L.sched.from || '09:00').split(':'), t2 = String(L.sched.to || '18:00').split(':'), a = +f[0] * 60 + +f[1], b = +t2[0] * 60 + +t2[1];
+        return a <= b ? (m >= a && m < b) : (m >= a || m < b);
+      };
+      // which YouTube channel is on this page (handle or UC id), '' when it is not a channel or watch page
+      const ytKey = () => {
+        const p = location.pathname;
+        let m = /^\/(@[^/]+)/.exec(p) || /^\/(channel\/UC[\w-]{22})/.exec(p);
+        if (m) { try { return decodeURIComponent(m[1]).toLowerCase(); } catch { return m[1].toLowerCase(); } }
+        if (/^\/(watch|shorts|live)/.test(p)) {
+          const a = document.querySelector('ytd-watch-metadata ytd-channel-name a[href], ytd-video-owner-renderer a[href], #owner a[href]');
+          const hr = a && a.getAttribute('href') || '';
+          m = /^\/(@[^/?#]+)/.exec(hr) || /^\/(channel\/UC[\w-]{22})/.exec(hr);
+          if (m) { try { return decodeURIComponent(m[1]).toLowerCase(); } catch { return m[1].toLowerCase(); } }
+        }
+        return '';
+      };
+      const leadKeys = L => { const s = new Set(); for (const u of L.leads || []) { const m = /youtube\.com\/(@[^/?#]+|channel\/UC[\w-]{22})/i.exec(u); if (m) { try { s.add(decodeURIComponent(m[1]).toLowerCase()); } catch { s.add(m[1].toLowerCase()); } } } return s; };
+      const mk = () => {
+        const el = document.createElement('div');
+        el.setAttribute('style', 'all:initial;position:fixed;inset:0;z-index:2147483647;');
+        const r = el.attachShadow({ mode: 'closed' });
+        setHTML(r, `<style>
+          .w{position:fixed;inset:0;background:#10131a;color:#eaeaea;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+          .c{max-width:440px;padding:30px;text-align:center}
+          h1{font-size:26px;margin:0 0 10px} p{margin:6px 0;color:#b8bcc6;font-size:15px}
+          .bar{height:10px;border-radius:6px;background:#2a2f3a;margin:16px 0;overflow:hidden}.bar i{display:block;height:100%;background:#3ea6ff}
+          button{margin:6px;padding:10px 16px;border-radius:10px;border:0;font-size:15px;font-weight:600;cursor:pointer;background:#3ea6ff;color:#06121f}
+          button.g{background:#2a2f3a;color:#eaeaea}
+        </style><div class="w"><div class="c"><h1>🔒 Outreach Lock</h1><p id="host"></p><div class="bar"><i id="bar"></i></div><p id="prog"></p><div id="btns"></div></div></div>`);
+        return { el, r };
+      };
+      const render = () => {
+        const L = lockInfo(), now = Date.now();
+        const mine = L && L.on && Array.isArray(L.hosts) && L.hosts.some(hostMatch) && inSched(L, now);
+        const free = mine && L.freeUntil > now;
+        // keep media quiet while blocked
+        if (mine && !free) {
+          let allowed = false;
+          if (L.allowYt && hostMatch('youtube.com')) { const k = ytKey(); allowed = !!k && leadKeys(L).has(k); }
+          if (!allowed) {
+            if (!overlay) { overlay = mk(); document.documentElement.appendChild(overlay.el); }
+            const q = s => overlay.r.querySelector(s);
+            q('#host').textContent = lh + ' is locked.';
+            q('#bar').style.width = Math.min(100, Math.round(100 * (L.toward || 0) / (L.every || 5))) + '%';
+            q('#prog').textContent = `${L.toward || 0}/${L.every} outreaches → ${L.mins} min free` + (L.next ? ` · next lead: ${L.next.name}` : '');
+            const bt = q('#btns');
+            if (!bt.dataset.set) {
+              bt.dataset.set = '1';
+              const b1 = document.createElement('button'), b2 = document.createElement('button');
+              b1.textContent = L.next ? '➡️ Open next lead' : '📋 Open outreach lists'; b2.textContent = '⏱ Open timer'; b2.className = 'g';
+              b1.addEventListener('click', () => { const l = get(K.lock, null) || L; if (l.next && /^https?:/i.test(l.next.url)) location.href = l.next.url; else window.open(TIMER_URL, '_self'); });
+              b2.addEventListener('click', () => { window.open(TIMER_URL, '_self'); });
+              bt.append(b1, b2);
+            }
+            document.querySelectorAll('video,audio').forEach(v => { try { v.pause(); } catch { /* ignore */ } });
+            if (chip) { chip.remove(); chip = null; }
+            return;
+          }
+        }
+        if (overlay) { overlay.el.remove(); overlay = null; }
+        if (free) {
+          const left = Math.max(0, Math.floor((L.freeUntil - now) / 1000)), mm = Math.floor(left / 60), ss = left % 60, warn = left <= 60;
+          if (!chip) { chip = document.createElement('div'); document.documentElement.appendChild(chip); }
+          chip.title = 'Free time left';
+          chip.style.cssText = 'all:initial;position:fixed;right:12px;bottom:12px;z-index:2147483646;font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:999px;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.25);background:' + (warn ? '#ffd24a' : 'rgba(255,255,255,.92)') + ';color:#222;';
+          chip.textContent = (warn ? '⏳ ' : '🔓 ') + mm + ':' + String(ss).padStart(2, '0') + (warn ? ' left' : '');
+        } else if (chip) { chip.remove(); chip = null; }
+      };
+      if (lh === 'gabryan.com' || location.pathname.startsWith('/timer')) return;   // never lock the timer site itself
+      render();
+      setInterval(render, 1000);
+      if (typeof GM_addValueChangeListener === 'function') GM_addValueChangeListener(K.lock, render);
+    })();
 
     // ---------- hide the pill in this tab until the page is reloaded (bookmarklet or Tampermonkey menu) ----------
     const hidePill = () => { host.style.display = 'none'; promptEl.classList.remove('show'); try { document.documentElement.setAttribute('data-ftc-hidden', '1'); } catch { /* ignore */ } };
