@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.24
+// @version      2.25
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -878,7 +878,7 @@
     (() => {
       const lh = location.hostname.replace(/^www\./, '').toLowerCase();
       const hostMatch = h => lh === h || lh.endsWith('.' + h);
-      let overlay = null, chip = null, warned = 0, warnEl = null;
+      let overlay = null, chip = null, warned = 0, warnEl = null, seenHref = '', hrefAt = Date.now();
       const lockInfo = () => get(K.lock, null);
       const inSched = (L, now) => {
         if (!L.sched || !L.sched.on) return true;
@@ -919,11 +919,19 @@
         const free = mine && L.freeUntil > now;
         // keep media quiet while blocked
         if (mine && !free) {
-          let allowed = false;
+          let allowed = false, waiting = false;
           if (L.allowYt && hostMatch('youtube.com')) {
-            const k = ytKey(), al = new Set(L.allow || []), vid = new URLSearchParams(location.search).get('v') || ((/^\/(?:shorts|live)\/([\w-]{11})/.exec(location.pathname) || [])[1]) || '';
-            allowed = (!!k && (leadKeys(L).has(k) || al.has(k))) || (!!vid && al.has('v:' + vid));
+            if (location.href !== seenHref) { seenHref = location.href; hrefAt = now; }
+            const al = new Set(L.allow || []), vid = new URLSearchParams(location.search).get('v') || ((/^\/(?:shorts|live)\/([\w-]{11})/.exec(location.pathname) || [])[1]) || '';
+            const isWatch = /^\/(watch|shorts|live)/.test(location.pathname);
+            if (vid && al.has('v:' + vid)) allowed = true;
+            else if (isWatch) {   // the channel of a video shows up a moment after the page: decide only when it is really known
+              const k = now - hrefAt < 1500 ? '' : ytKey();
+              if (k) allowed = leadKeys(L).has(k) || al.has(k);
+              else waiting = now - hrefAt < 7000;
+            } else { const k = ytKey(); allowed = !!k && (leadKeys(L).has(k) || al.has(k)); }
           }
+          if (waiting) return;   // nothing is shown or removed until we know
           if (!allowed) {
             if (!overlay) { overlay = mk(); document.documentElement.appendChild(overlay.el); }
             const q = s => overlay.r.querySelector(s);
