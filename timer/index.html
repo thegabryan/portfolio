@@ -504,7 +504,7 @@
   var dayLbl = function (ms) { return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
   var leadHtml = function (f) {
     var pic = TSA.picFor(f), letter = (f.name || f.url || '?').replace(/^\W+/, '').charAt(0).toUpperCase() || '?';
-    return '<div class="lwho"><span class="av" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span><div class="lname"><span class="bdgs"><i class="bd" title="' + (TSA.emailsOf(f).length ? 'Email saved: ' + esc(TSA.emailsOf(f).join(', ')) : '') + '">' + (TSA.emailsOf(f).length ? '✉️' : '') + '</i><i class="bd" title="' + (TSA.tdlOf(f) ? 'Transcripts taken: ' + TSA.tdlOf(f).n + (TSA.tdlNew(f).length ? ' · ' + TSA.tdlNew(f).length + ' new video(s) since the last one' : '') : '') + '">' + (TSA.tdlOf(f) ? (TSA.tdlNew(f).length ? '📝🆕' : '📝') : '') + '</i></span><b>' + linkify(f.name || f.url) + '</b>' + (TSA.subsFor(f) != null ? ' <span class="subsn" title="Subscribers: ' + TSA.subsFor(f).toLocaleString('en-US') + '">👥 ' + TSA.subsLabel(TSA.subsFor(f)) + '</span>' : '') + (f.name && f.url ? ' <span class="muted">' + linkify(f.url) + '</span>' : '') + '</div></div>';
+    return '<div class="lwho"><span class="av" data-refpic="' + f.id + '" title="Refresh picture and name (opens the channel)" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span><div class="lname"><span class="bdgs"><i class="bd" title="' + (TSA.emailsOf(f).length ? 'Email saved: ' + esc(TSA.emailsOf(f).join(', ')) : '') + '">' + (TSA.emailsOf(f).length ? '✉️' : '') + '</i><i class="bd" title="' + (TSA.tdlOf(f) ? 'Transcripts taken: ' + TSA.tdlOf(f).n + (TSA.tdlNew(f).length ? ' · ' + TSA.tdlNew(f).length + ' new video(s) since the last one' : '') : '') + '">' + (TSA.tdlOf(f) ? (TSA.tdlNew(f).length ? '📝🆕' : '📝') : '') + '</i></span><b>' + linkify(f.name || f.url) + '</b>' + (TSA.subsFor(f) != null ? ' <span class="subsn" title="Subscribers: ' + TSA.subsFor(f).toLocaleString('en-US') + '">👥 ' + TSA.subsLabel(TSA.subsFor(f)) + '</span>' : '') + (f.name && f.url ? ' <span class="muted">' + linkify(f.url) + '</span>' : '') + '</div></div>';
   };
   function renderFollow() {
     var now = Date.now(), due = TSA.followDue(now), todo = TSA.todoList().length;
@@ -699,6 +699,12 @@
     var pickTab = function (e) { var t = e.target.closest('button'); if (t) { lstTab = t.dataset.t; lstQ = ''; $('lstSearch').value = ''; paintLists(); } };
     $('lstTabs').addEventListener('click', pickTab); $('lstFilters').addEventListener('click', pickTab);
     $('lstDlg').addEventListener('click', function (e) {
+      var av = e.target.closest('.av[data-refpic]');
+      if (av && !e.target.closest('button')) {
+        var rid = av.dataset.refpic, rit = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === rid; })[0], rks = TSA.refreshPic(rid);
+        if (rks) { window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'pics-reset', keys: rks }, location.origin); S = TSA.get(); lastLstHtml = ''; paintLists(); if (rit && /^https?:\/\//i.test(rit.url || '')) window.open(rit.url, '_blank', 'noopener'); }
+        return;
+      }
       var t = e.target.closest('button'); if (!t) { if (e.target === $('lstDlg')) $('lstDlg').close(); return; }
       var d = t.dataset;
       if (d.vids) { openLinks(d.vids, 'vids'); return; }
@@ -804,6 +810,11 @@
       var m = e.data;
       if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'pics') return;
       if (TSA.setPics(m.pics)) { S = TSA.get(); lastLstHtml = ''; renderFollow(); }
+    });
+    window.addEventListener('message', function (e) {   // real channel names (only applied to entries you asked to refresh)
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'names') return;
+      if (TSA.setNames(m.names)) { S = TSA.get(); lastLstHtml = ''; renderFollow(); }
     });
     var tdlOpenSeen = 0;
     var openInfoFor = function (it) { if (!it) return; try { window.focus(); } catch (x) {} window.dispatchEvent(new CustomEvent('tsa-open-links', { detail: { id: it.id } })); };
