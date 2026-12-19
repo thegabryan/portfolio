@@ -74,6 +74,16 @@
       <label class="sel">Max revisits <input id="fuMax" type="number" min="0" max="99" inputmode="numeric" style="width:70px"> <span class="muted">0 = no limit</span></label>
       <button type="button" class="ghost" id="fuReset">Reset to defaults</button>
   </div>
+  <h3 class="fuh">🔒 Outreach Lock</h3>
+  <p class="muted fuhint">While it is on, your distraction sites are blocked on every tab (needs the Focus Timer Capsule script). Every N first outreaches you log (follow-ups don't count) earn M minutes of free time. Outreach pages and the YouTube channels in your lists stay open.</p>
+  <div class="setgrid lkgrid">
+    <label class="switch"><input id="lkOn" type="checkbox"><span>Lock is on</span></label>
+    <label class="sel">Every <input id="lkEvery" type="number" min="1" max="99" style="width:60px"> outreaches earn <input id="lkMins" type="number" min="1" max="600" style="width:70px"> minutes free</label>
+    <label class="switch"><input id="lkYt" type="checkbox"><span>YouTube: only channels in my outreach lists</span></label>
+    <label class="switch"><input id="lkSch" type="checkbox"><span>Only between <input id="lkFrom" type="time"> and <input id="lkTo" type="time"> (otherwise always)</span></label>
+    <label class="sel" style="align-items:flex-start">Blocked sites <textarea id="lkHosts" rows="4" style="width:100%;max-width:340px" placeholder="one site per line, e.g. tiktok.com" aria-label="Blocked sites"></textarea></label>
+    <div class="muted" id="lkStat"></div>
+  </div>
   <h3 class="fuh">🏷️ Lead sources</h3>
   <p class="muted fuhint">Where your outreach leads come from (Hacker News, YouTube…). You pick one for each channel, also from the timer pill. Removing one does not change channels that already have it.</p>
   <div class="srcl" id="srcList"></div>
@@ -330,6 +340,27 @@
   }
   ['fuA', 'fuB', 'fuC', 'fuClose', 'fuRev', 'fuDays', 'fuLast', 'fuMax'].forEach(function (id) { $(id).addEventListener('change', saveFu); });
   $('fuReset').addEventListener('click', function () { TSA.setFollowCfg(TSA.fuDefault()); S = TSA.get(); paintFu(); lastLstHtml = ''; renderFollow(); });
+  /* 🔒 Outreach Lock settings */
+  function paintLock() {
+    var c = TSA.lockCfg(), st = TSA.lockStatus(), ae = document.activeElement;
+    if (ae !== $('lkOn')) $('lkOn').checked = c.on;
+    if (ae !== $('lkEvery')) $('lkEvery').value = c.every;
+    if (ae !== $('lkMins')) $('lkMins').value = c.mins;
+    $('lkYt').checked = c.allowYt; $('lkSch').checked = c.sched.on;
+    if (ae !== $('lkFrom')) $('lkFrom').value = c.sched.from;
+    if (ae !== $('lkTo')) $('lkTo').value = c.sched.to;
+    if (ae !== $('lkHosts')) $('lkHosts').value = c.hosts.join('\n');
+    var m = Math.floor(st.left / 60000), s = Math.floor(st.left / 1000) % 60;
+    $('lkStat').textContent = !st.on ? 'Off.' : (st.free ? '🔓 Free time: ' + m + ':' + (s < 10 ? '0' : '') + s + ' left · ' : st.scheduled ? '🔒 Locked · ' : '⏸ Outside your hours · ') + st.toward + '/' + st.every + ' outreaches toward the next ' + st.mins + ' min';
+  }
+  function lkSave(p) { TSA.lockSet(p); S = TSA.get(); paintLock(); }
+  $('lkOn').addEventListener('change', function () { lkSave({ on: $('lkOn').checked }); });
+  $('lkEvery').addEventListener('change', function () { lkSave({ every: $('lkEvery').value }); });
+  $('lkMins').addEventListener('change', function () { lkSave({ mins: $('lkMins').value }); });
+  $('lkYt').addEventListener('change', function () { lkSave({ allowYt: $('lkYt').checked }); });
+  ['lkSch', 'lkFrom', 'lkTo'].forEach(function (i) { $(i).addEventListener('change', function () { lkSave({ sched: { on: $('lkSch').checked, from: $('lkFrom').value || '09:00', to: $('lkTo').value || '18:00' } }); }); });
+  $('lkHosts').addEventListener('change', function () { lkSave({ hosts: $('lkHosts').value }); });
+  setInterval(function () { TSA.lockTick(); S = TSA.get(); if ($('setDlg').open) paintLock(); }, 2000);
   /* lead sources */
   function paintSrc() {
     var l = TSA.pipeSources();
@@ -1481,7 +1512,7 @@
   (function () {
     var t = $('tools'), bottom = document.querySelector('.bottom'), first = $('oc');
     var sb = document.createElement('button'); sb.type = 'button'; sb.className = 'ghost'; sb.id = 'setBtn'; sb.textContent = '⚙️'; sb.title = 'Settings: beeps, sleep time, idle nudge, outreach goal, backup…'; sb.setAttribute('aria-label', 'Settings');
-    sb.addEventListener('click', function () { renderOutreach(Date.now()); $('setDlg').showModal(); });
+    sb.addEventListener('click', function () { renderOutreach(Date.now()); paintLock(); $('setDlg').showModal(); });
     $('setClose').addEventListener('click', function () { $('setDlg').close(); });
     $('setDlg').addEventListener('click', function (e) { if (e.target === $('setDlg')) $('setDlg').close(); });
     [[sb, 'setbox'], [$('askBtn'), 'askbox'], [$('lstBtn'), 'lstbox']].forEach(function (p) {
