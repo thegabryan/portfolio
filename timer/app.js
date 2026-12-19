@@ -88,6 +88,14 @@
       ask: { people: [], log: [], me: { who: '', doing: '' }, today: { day: '', pid: '' } }   // Daily ask: people you admire, messages sent, your intro, today's pick
     };
   }
+  /* one allowed YouTube thing: @handle, channel/UC…, or a video (v:ID); accepts links or bare handles/ids */
+  function lockAllowOne(s) {
+    s = String(s || '').trim(); if (!s) return '';
+    var m = /(?:youtube\.com\/|^\/)?(@[\w.\-%]+)/i.exec(s); if (m) { try { return decodeURIComponent(m[1]).toLowerCase(); } catch (e) { return m[1].toLowerCase(); } }
+    m = /(?:channel\/)?(UC[\w-]{22})/.exec(s); if (m) return 'channel/' + m[1].toLowerCase();
+    m = /(?:[?&]v=|youtu\.be\/|\/shorts\/|\/live\/|^v:)([\w-]{11})(?![\w-])/.exec(s) || /^([\w-]{11})$/.exec(s); if (m) return 'v:' + m[1];
+    return '';
+  }
   var LOCK_HOSTS = ['youtube.com', 'youtu.be', 'tiktok.com', 'instagram.com', 'x.com', 'twitter.com', 'reddit.com', 'facebook.com', 'twitch.tv', 'netflix.com', 'vidora.su', 'myanimelist.net', 'imdb.com', 'themoviedb.org'];
   function normalize(o) {
     var d = defaults();
@@ -130,6 +138,7 @@
       if (!Array.isArray(L.hosts)) L.hosts = LOCK_HOSTS.slice();
       L.hosts = L.hosts.map(function (h) { return String(h || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').trim(); }).filter(Boolean).slice(0, 80);
       L.allowYt = L.allowYt !== false;
+      L.allow = (Array.isArray(L.allow) ? L.allow : []).map(lockAllowOne).filter(Boolean).filter(function (x, i, arr) { return arr.indexOf(x) === i; }).slice(0, 100);
       if (!L.sched || typeof L.sched !== 'object') L.sched = {};
       L.sched.on = !!L.sched.on; L.sched.from = /^\d\d:\d\d$/.test(L.sched.from) ? L.sched.from : '09:00'; L.sched.to = /^\d\d:\d\d$/.test(L.sched.to) ? L.sched.to : '18:00';
       if (!Array.isArray(L.log)) L.log = [];
@@ -1207,12 +1216,15 @@
     var sch = L.on && lockInSchedule(now), free = L.freeUntil > now;
     return { on: L.on, scheduled: sch, locked: L.on && sch && !free, free: L.on && free, left: free ? L.freeUntil - now : 0, toward: Math.max(0, cnt - L.used), every: L.every, mins: L.mins };
   }
+  function lockLog() { return S.outreach.lock.log.slice(); }
   function lockSet(p) {
     var L = S.outreach.lock; p = p || {};
+    if (L.on && !('on' in p)) return lockStatus();                    // while the lock is on nothing else can be changed: turn it off first (with the wait)
     if ('on' in p) { var on = !!p.on; if (on && !L.on) { L.since = Date.now(); L.used = 0; L.freeUntil = 0; L.log.push({ t: Date.now(), k: 'on' }); } if (!on && L.on) L.log.push({ t: Date.now(), k: 'off', why: String(p.why || '').slice(0, 200) }); L.on = on; }
     ['every', 'mins'].forEach(function (k) { if (k in p && +p[k] >= 1) L[k] = Math.min(k === 'every' ? 99 : 600, Math.floor(+p[k])); });
     if ('hosts' in p) L.hosts = String(Array.isArray(p.hosts) ? p.hosts.join('\n') : p.hosts).split(/[\s,]+/);
     if ('allowYt' in p) L.allowYt = !!p.allowYt;
+    if ('allow' in p) L.allow = String(Array.isArray(p.allow) ? p.allow.join('\n') : p.allow).split(/[\s,]+/);
     if (p.sched) ['on', 'from', 'to'].forEach(function (k) { if (k in p.sched) L.sched[k] = p.sched[k]; });
     S.outreach.lock = L; S = normalize(S); save(); return lockStatus();
   }
@@ -2063,7 +2075,7 @@
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     setNoteLine: setNoteLine, setLast: setLast, setNextDue: setNextDue, setMsgCounts: setMsgCounts, lastSentAt: lastSentAt, noteUnseen: noteUnseen, exportAll: exportAll, importText: importText,
     audio: audio, audioReady: audioReady, testSound: testSound, beep: beep, nudgeBeep: nudgeBeep, alarmStart: alarmStart, alarmStop: alarmStop,
-    setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, subsFor: subsFor, lockCfg: lockCfg, lockSet: lockSet, lockTick: lockTick, lockStatus: lockStatus, LOCK_HOSTS: LOCK_HOSTS, refreshPic: refreshPic, setNames: setNames, setTdl: setTdl, tdlOf: tdlOf, tdlNew: tdlNew, findByYt: findByYt, setSubs: setSubs, subsLabel: subsLabel, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
+    setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, subsFor: subsFor, lockCfg: lockCfg, lockSet: lockSet, lockLog: lockLog, lockTick: lockTick, lockStatus: lockStatus, LOCK_HOSTS: LOCK_HOSTS, refreshPic: refreshPic, setNames: setNames, setTdl: setTdl, tdlOf: tdlOf, tdlNew: tdlNew, findByYt: findByYt, setSubs: setSubs, subsLabel: subsLabel, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
     dailySummary: dailySummary, sendSummary: sendSummary,
     KEY: KEY, CHRONO_KEY: CHRONO_KEY
   };
