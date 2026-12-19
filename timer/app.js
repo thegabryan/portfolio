@@ -1120,7 +1120,7 @@
     Object.keys(S.outreach.tdl).forEach(function (v) { var r = S.outreach.tdl[v]; if (tdlMatch(item, r)) { ids[v] = r.t; n++; if (r.t > last) last = r.t; } });
     return n ? { n: n, last: last, ids: ids } : null;
   }
-  function tdlNew(item) { var d = tdlOf(item); if (!d) return []; return videosFor(item).filter(function (v) { return v.published > d.last && !d.ids[v.id]; }); }
+  function tdlNew(item) { var d = tdlOf(item); if (!d) return newVideos(item); return videosFor(item).filter(function (v) { return v.published > d.last && !d.ids[v.id]; }); }
   function findByYt(uc, h) {
     h = String(h || '').toLowerCase(); var rr = { uc: uc || '', h: h };
     return S.outreach.todo.concat(S.outreach.follow).filter(function (it) { return tdlMatch(it, rr); })[0] || null;
