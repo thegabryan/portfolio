@@ -780,3 +780,9 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 
 .av[data-refpic] { cursor: pointer; }
 .av[data-refpic]:hover { outline: 2px solid #3ea6ff; }
+
+/* Settings tabs */
+.setdlg .settabs { position: sticky; top: -22px; z-index: 5; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 0; margin: -4px 0 8px; background: var(--card); border-bottom: 1px solid var(--line); }
+.setdlg .settabs button { padding: 5px 11px; font-size: 13px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+.setdlg .settabs button.on { background: var(--accent, #3ea6ff); border-color: var(--accent, #3ea6ff); color: #fff; }
+.setdlg [data-sec] { scroll-margin-top: 56px; }
