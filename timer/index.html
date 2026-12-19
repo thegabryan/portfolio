@@ -90,9 +90,12 @@
     <label class="switch"><input id="lkYt" type="checkbox"><span>YouTube: only channels in my outreach lists</span></label>
     <label class="switch"><input id="lkSch" type="checkbox"><span>Only between <input id="lkFrom" type="time"> and <input id="lkTo" type="time"> (otherwise always)</span></label>
     <label class="sel" style="align-items:flex-start">Always allowed on YouTube <textarea id="lkAllow" rows="3" style="width:100%;max-width:340px" placeholder="a channel (@name or link) or a video link, one per line" aria-label="Always allowed on YouTube"></textarea></label>
-    <label class="sel" style="align-items:flex-start">Blocked sites <textarea id="lkHosts" rows="4" style="width:100%;max-width:340px" placeholder="one site per line, e.g. tiktok.com" aria-label="Blocked sites"></textarea></label>
+    <div class="lkhosts"><b>Blocked sites</b> <span class="muted">(tick = blocked; you can change these any time)</span>
+      <div id="lkHostList"></div>
+      <div class="srcadd"><input id="lkHostNew" type="text" maxlength="80" placeholder="Add a site, e.g. reddit.com" aria-label="New blocked site"><button type="button" class="ghost" id="lkHostAdd">Add</button></div>
+    </div>
     <div class="muted" id="lkStat"></div>
-    <div class="muted" id="lkNote" hidden>🔐 While the lock is on these settings are frozen. Turning it off takes a 2 minute wait and a typed reason.</div>
+    <div class="muted" id="lkNote" hidden>🔐 While the lock is on these settings are frozen (except the blocked-sites ticks). Turning it off takes a 2 minute wait and a typed reason.</div>
     <div class="muted" id="lkLog"></div>
   </div>
   <h3 class="fuh" id="sec-src" data-sec="Sources">🏷️ Lead sources</h3>
@@ -360,9 +363,9 @@
     $('lkYt').checked = c.allowYt; $('lkSch').checked = c.sched.on;
     if (ae !== $('lkFrom')) $('lkFrom').value = c.sched.from;
     if (ae !== $('lkTo')) $('lkTo').value = c.sched.to;
-    if (ae !== $('lkHosts')) $('lkHosts').value = c.hosts.join('\n');
+    $('lkHostList').innerHTML = c.hosts.map(function (x) { return '<div class="lkhrow"><label><input type="checkbox" data-lkh="' + esc(x) + '"' + (c.hostsOff.indexOf(x) < 0 ? ' checked' : '') + '> ' + esc(x) + '</label><button type="button" class="ghost" data-lkhx="' + esc(x) + '" title="Remove from the list">✕</button></div>'; }).join('');
     if (ae !== $('lkAllow')) $('lkAllow').value = c.allow.map(function (x) { return x.indexOf('v:') === 0 ? 'https://youtu.be/' + x.slice(2) : x; }).join('\n');
-    ['lkEvery', 'lkMins', 'lkYt', 'lkSch', 'lkFrom', 'lkTo', 'lkHosts', 'lkAllow'].forEach(function (i) { $(i).disabled = c.on; });
+    ['lkEvery', 'lkMins', 'lkYt', 'lkSch', 'lkFrom', 'lkTo', 'lkAllow'].forEach(function (i) { $(i).disabled = c.on; });
     $('lkNote').hidden = !c.on;
     var offs = TSA.lockLog().filter(function (e) { return e.k === 'off'; }).slice(-8).reverse();
     $('lkLog').innerHTML = offs.length ? '<b>Bypass log</b><br>' + offs.map(function (e) { return new Date(e.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' · ' + esc(e.why || '—'); }).join('<br>') : '';
@@ -391,7 +394,19 @@
   $('lkMins').addEventListener('change', function () { lkSave({ mins: $('lkMins').value }); });
   $('lkYt').addEventListener('change', function () { lkSave({ allowYt: $('lkYt').checked }); });
   ['lkSch', 'lkFrom', 'lkTo'].forEach(function (i) { $(i).addEventListener('change', function () { lkSave({ sched: { on: $('lkSch').checked, from: $('lkFrom').value || '09:00', to: $('lkTo').value || '18:00' } }); }); });
-  $('lkHosts').addEventListener('change', function () { lkSave({ hosts: $('lkHosts').value }); });
+  $('lkHostList').addEventListener('change', function (e) {
+    var cb = e.target.closest('[data-lkh]'); if (!cb) return;
+    var c = TSA.lockCfg(), off = c.hostsOff.filter(function (x) { return x !== cb.dataset.lkh; });
+    if (!cb.checked) off.push(cb.dataset.lkh);
+    lkSave({ hostsOff: off });
+  });
+  $('lkHostList').addEventListener('click', function (e) {
+    var x = e.target.closest('[data-lkhx]'); if (!x) return;
+    var c = TSA.lockCfg(); lkSave({ hosts: c.hosts.filter(function (y) { return y !== x.dataset.lkhx; }), hostsOff: c.hostsOff });
+  });
+  function lkHostAdd() { var v = $('lkHostNew').value.trim(); if (!v) return; var c = TSA.lockCfg(); lkSave({ hosts: c.hosts.concat([v]), hostsOff: c.hostsOff }); $('lkHostNew').value = ''; }
+  $('lkHostAdd').addEventListener('click', lkHostAdd);
+  $('lkHostNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); lkHostAdd(); } });
   setInterval(function () { TSA.lockTick(); S = TSA.get(); if ($('setDlg').open) paintLock(); }, 2000);
   /* lead sources */
   function paintSrc() {

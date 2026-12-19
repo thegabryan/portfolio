@@ -138,6 +138,7 @@
       if (!Array.isArray(L.hosts)) L.hosts = LOCK_HOSTS.slice();
       L.hosts = L.hosts.map(function (h) { return String(h || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').trim(); }).filter(Boolean).slice(0, 80);
       L.allowYt = L.allowYt !== false;
+      L.hostsOff = (Array.isArray(L.hostsOff) ? L.hostsOff : []).map(function (h) { return String(h || '').toLowerCase().trim(); }).filter(function (h) { return L.hosts.indexOf(h) >= 0; });   // sites in the list but switched off (allowed)
       L.allow = (Array.isArray(L.allow) ? L.allow : []).map(lockAllowOne).filter(Boolean).filter(function (x, i, arr) { return arr.indexOf(x) === i; }).slice(0, 100);
       if (!L.sched || typeof L.sched !== 'object') L.sched = {};
       L.sched.on = !!L.sched.on; L.sched.from = /^\d\d:\d\d$/.test(L.sched.from) ? L.sched.from : '09:00'; L.sched.to = /^\d\d:\d\d$/.test(L.sched.to) ? L.sched.to : '18:00';
@@ -1219,10 +1220,11 @@
   function lockLog() { return S.outreach.lock.log.slice(); }
   function lockSet(p) {
     var L = S.outreach.lock; p = p || {};
-    if (L.on && !('on' in p)) return lockStatus();                    // while the lock is on nothing else can be changed: turn it off first (with the wait)
+    if (L.on) { var okKeys = Object.keys(p).every(function (k) { return k === 'hosts' || k === 'hostsOff'; }); if (!okKeys) return lockStatus(); }                    // while the lock is on nothing else can be changed: turn it off first (with the wait)
     if ('on' in p) { var on = !!p.on; if (on && !L.on) { L.since = Date.now(); L.used = 0; L.freeUntil = 0; L.log.push({ t: Date.now(), k: 'on' }); } if (!on && L.on) L.log.push({ t: Date.now(), k: 'off', why: String(p.why || '').slice(0, 200) }); L.on = on; }
     ['every', 'mins'].forEach(function (k) { if (k in p && +p[k] >= 1) L[k] = Math.min(k === 'every' ? 99 : 600, Math.floor(+p[k])); });
     if ('hosts' in p) L.hosts = String(Array.isArray(p.hosts) ? p.hosts.join('\n') : p.hosts).split(/[\s,]+/);
+    if ('hostsOff' in p) L.hostsOff = Array.isArray(p.hostsOff) ? p.hostsOff : [];
     if ('allowYt' in p) L.allowYt = !!p.allowYt;
     if ('allow' in p) L.allow = String(Array.isArray(p.allow) ? p.allow.join('\n') : p.allow).split(/[\s,]+/);
     if (p.sched) ['on', 'from', 'to'].forEach(function (k) { if (k in p.sched) L.sched[k] = p.sched[k]; });
