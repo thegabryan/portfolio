@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.15
+// @version      2.16
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -52,7 +52,7 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', tdl: P + 'tdl:v1', open: P + 'open:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
+  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', names: P + 'names:v1', tdl: P + 'tdl:v1', open: P + 'open:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
@@ -230,6 +230,19 @@
       if (sig === tdlSig) return; tdlSig = sig;
       window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'tdl', tdl, open }, location.origin);
     };
+    // 🔄 on the timer site: forget the saved pictures of one creator, so the next visit saves the right one; real names are only sent on request
+    let namesSig = '';
+    window.addEventListener('message', ev => {
+      const m = ev.data;
+      if (ev.source !== window || ev.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'page' || m.type !== 'pics-reset' || !Array.isArray(m.keys)) return;
+      const pm = readMap(K.pics), nm = readMap(K.names);
+      m.keys.forEach(k => { delete pm[String(k)]; delete nm[String(k)]; });
+      set(K.pics, pm); set(K.names, nm); picsSig = ''; namesSig = '';
+    });
+    const sendNames = () => {
+      const nm = readMap(K.names), sig = JSON.stringify(nm); if (sig === '{}' || sig === namesSig) return;
+      namesSig = sig; window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'names', names: nm }, location.origin);
+    };
     let subsSig = '';
     const sendSubs = () => {
       const m = readMap(K.subs), flat = {};
@@ -237,7 +250,7 @@
       const sig = JSON.stringify(flat); if (sig === '{}' || sig === subsSig) return;
       subsSig = sig; window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'subs', subs: flat }, location.origin);
     };
-    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); deliverDels(); if (isTimerMain) { sendPics(); sendSubs(); sendTdl(); } }, 2500);
+    setInterval(() => { scanKnown(); deliver(); deliverLinks(); deliverNotes(); deliverMails(); deliverDels(); if (isTimerMain) { sendPics(); sendSubs(); sendTdl(); sendNames(); } }, 2500);
     scanKnown(); setTimeout(deliver, 1200);
   }
 
@@ -298,6 +311,11 @@
     });
 
     // The channel's profile picture: the header avatar, else the page's og:image; shrunk to 96 px
+    function headerIsFor(ch) {   // the header still can show the previous channel right after a page change inside YouTube
+      const hdr = document.querySelector('yt-page-header-renderer, #channel-header, ytd-c4-tabbed-header-renderer');
+      const tx = String((hdr && hdr.innerText) || '').toLowerCase();
+      return !!tx && (tx.includes(String(ch.urlKey || '').replace(/^channel\//, '@').toLowerCase()) || tx.includes(String(ch.name || '').toLowerCase().slice(0, 24)));
+    }
     function readPic() {
       const cand = [];
       const hdr = document.querySelector('yt-page-header-renderer, #channel-header, ytd-c4-tabbed-header-renderer');
@@ -330,8 +348,10 @@
     function savePic() {   // remember the picture for this channel (also when it is already in a list)
       const ch = readChannel(); if (!ch || !ch.name) return;
       try { saveSubs(ch); } catch { /* optional */ }
+      if (!headerIsFor(ch)) return;   // wait: the page still shows another channel
       const pic = readPic(); if (!pic) return;
       picDoneFor = ch.urlKey;
+      try { const nm = readMap(K.names); if (nm[ch.urlKey] !== ch.name) { nm[ch.urlKey] = ch.name; set(K.names, nm); } } catch { /* optional */ }
       const pm = readMap(K.pics), ks = [...ch.keys, 'n:' + ch.name.toLowerCase()];
       if (ks.every(k => pm[k] && pm[k].u === pic)) return;
       ks.forEach(k => { pm[k] = { u: pic, t: Date.now() }; });

@@ -777,3 +777,6 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .bdgs { display: inline-flex; min-width: 3.2em; text-align: center; margin-right: 2px; }
 .bdgs .bd { font-style: normal; font-size: 12px; }
 .subsn { font-size: 12px; color: var(--muted, #888); margin-left: 4px; white-space: nowrap; }
+
+.av[data-refpic] { cursor: pointer; }
+.av[data-refpic]:hover { outline: 2px solid #3ea6ff; }
