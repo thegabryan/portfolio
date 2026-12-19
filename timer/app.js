@@ -133,7 +133,7 @@
     if (!(oc.feedAt > 0)) oc.feedAt = 0;
     if (!oc.lock || typeof oc.lock !== 'object' || Array.isArray(oc.lock)) oc.lock = {};          // 🔒 Outreach Lock
     (function (L) {
-      L.on = !!L.on; L.since = +L.since > 0 ? +L.since : 0; L.used = +L.used > 0 ? Math.floor(+L.used) : 0; L.freeUntil = +L.freeUntil > 0 ? +L.freeUntil : 0;
+      L.on = !!L.on; L.since = +L.since > 0 ? +L.since : 0; L.used = +L.used > 0 ? Math.floor(+L.used) : 0; L.freeUntil = 0; L.earned = +L.earned > 0 ? +L.earned : 0; L.spent = +L.spent > 0 ? +L.spent : 0;
       L.every = +L.every >= 1 && +L.every <= 99 ? Math.floor(+L.every) : 5; L.mins = +L.mins >= 1 && +L.mins <= 600 ? Math.floor(+L.mins) : 20;
       if (!Array.isArray(L.hosts)) L.hosts = LOCK_HOSTS.slice();
       L.hosts = L.hosts.map(function (h) { return String(h || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').trim(); }).filter(Boolean).slice(0, 80);
@@ -1209,19 +1209,20 @@
   function lockTick(now) {
     now = now || Date.now(); var L = S.outreach.lock; if (!L.on) return false;
     var grants = Math.floor((lockCount() - L.used) / L.every); if (grants < 1) return false;
-    L.freeUntil = Math.max(now, L.freeUntil) + grants * L.mins * 60000; L.used += grants * L.every;
+    L.earned += grants * L.mins * 60000; L.used += grants * L.every;   // the minutes are banked: they are spent only while you use a blocked site
     L.log.push({ t: now, k: 'earn', n: grants * L.mins }); L.log = L.log.slice(-200); save(); return true;
   }
   function lockStatus(now) {
-    now = now || Date.now(); var L = S.outreach.lock, cnt = L.on ? lockCount() : 0;
-    var sch = L.on && lockInSchedule(now), free = L.freeUntil > now;
-    return { on: L.on, scheduled: sch, locked: L.on && sch && !free, free: L.on && free, left: free ? L.freeUntil - now : 0, toward: Math.max(0, cnt - L.used), every: L.every, mins: L.mins };
+    now = now || Date.now(); var L = S.outreach.lock, cnt = L.on ? lockCount() : 0, bank = Math.max(0, L.earned - L.spent);
+    var sch = L.on && lockInSchedule(now);
+    return { on: L.on, scheduled: sch, locked: L.on && sch, free: bank > 0, left: bank, toward: Math.max(0, cnt - L.used), every: L.every, mins: L.mins };
   }
+  function lockSpent(ms) { ms = Math.floor(+ms); var L = S.outreach.lock; if (!(ms > L.spent)) return false; L.spent = Math.min(ms, L.earned); save(); return true; }
   function lockLog() { return S.outreach.lock.log.slice(); }
   function lockSet(p) {
     var L = S.outreach.lock; p = p || {};
-    if (L.on) { var okKeys = Object.keys(p).every(function (k) { return k === 'hosts' || k === 'hostsOff'; }); if (!okKeys) return lockStatus(); }                    // while the lock is on nothing else can be changed: turn it off first (with the wait)
-    if ('on' in p) { var on = !!p.on; if (on && !L.on) { L.since = Date.now(); L.used = 0; L.freeUntil = 0; L.log.push({ t: Date.now(), k: 'on' }); } if (!on && L.on) L.log.push({ t: Date.now(), k: 'off', why: String(p.why || '').slice(0, 200) }); L.on = on; }
+    if (L.on) { var okKeys = Object.keys(p).every(function (k) { return k === 'hosts' || k === 'hostsOff' || k === 'on' || k === 'why'; }); if (!okKeys) return lockStatus(); }                    // while the lock is on nothing else can be changed: turn it off first (with the wait)
+    if ('on' in p) { var on = !!p.on; if (on && !L.on) { L.since = Date.now(); L.used = 0; L.log.push({ t: Date.now(), k: 'on' }); } if (!on && L.on) L.log.push({ t: Date.now(), k: 'off', why: String(p.why || '').slice(0, 200) }); L.on = on; }
     ['every', 'mins'].forEach(function (k) { if (k in p && +p[k] >= 1) L[k] = Math.min(k === 'every' ? 99 : 600, Math.floor(+p[k])); });
     if ('hosts' in p) L.hosts = String(Array.isArray(p.hosts) ? p.hosts.join('\n') : p.hosts).split(/[\s,]+/);
     if ('hostsOff' in p) L.hostsOff = Array.isArray(p.hostsOff) ? p.hostsOff : [];
@@ -2084,7 +2085,7 @@
     askToday: askToday, askContext: askContext, askLogFor: askLogFor, askPeek: askPeek, askSwap: askSwap, askSetToday: askSetToday, askSave: askSave, askRemove: askRemove, askMe: askMe, askSend: askSend, askReply: askReply, askUnreply: askUnreply, askNoFollow: askNoFollow, askDelLog: askDelLog, askLog: askLog, askStats: askStats, askPeople: function () { return S.ask.people.slice(); }, askMeGet: function () { return { who: S.ask.me.who, doing: S.ask.me.doing }; },
     setNoteLine: setNoteLine, setLast: setLast, setNextDue: setNextDue, setMsgCounts: setMsgCounts, lastSentAt: lastSentAt, noteUnseen: noteUnseen, exportAll: exportAll, importText: importText,
     audio: audio, audioReady: audioReady, testSound: testSound, beep: beep, nudgeBeep: nudgeBeep, alarmStart: alarmStart, alarmStop: alarmStop,
-    setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, subsFor: subsFor, lockCfg: lockCfg, lockSet: lockSet, lockLog: lockLog, lockTick: lockTick, lockStatus: lockStatus, LOCK_HOSTS: LOCK_HOSTS, refreshPic: refreshPic, setNames: setNames, setTdl: setTdl, tdlOf: tdlOf, tdlNew: tdlNew, findByYt: findByYt, setSubs: setSubs, subsLabel: subsLabel, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
+    setFavicon: setFavicon, setTitle: setTitle, picFor: picFor, subsFor: subsFor, lockCfg: lockCfg, lockSet: lockSet, lockLog: lockLog, lockTick: lockTick, lockSpent: lockSpent, lockStatus: lockStatus, LOCK_HOSTS: LOCK_HOSTS, refreshPic: refreshPic, setNames: setNames, setTdl: setTdl, tdlOf: tdlOf, tdlNew: tdlNew, findByYt: findByYt, setSubs: setSubs, subsLabel: subsLabel, linkChat: linkChat, gmailQuery: gmailQuery, gmailFor: gmailFor, gmailUrl: gmailUrl, gmailU: gmailU, setGmailQ: setGmailQ, setGmailU: setGmailU, linkMail: linkMail, setSleepAfter: setSleepAfter, addNoteLine: addNoteLine, entryIdByKeys: entryIdByKeys, addNoteByKeys: addNoteByKeys, addLinksByKeys: addLinksByKeys, emailsOf: emailsOf, removeLeadEmail: removeLeadEmail, removeByKeys: removeByKeys, removeLinksByKeys: removeLinksByKeys, pinLink: pinLink, editLink: editLink, linkIcon: linkIcon, linkKind: linkKind, KIND_EMOJI: KIND_EMOJI, unlinkChat: unlinkChat, chatsOf: chatsOf, chatsForClick: chatsForClick, editTodo: editTodo, editFollow: editFollow, removeFollow: removeFollow, outreachRemoveClick: outreachRemoveClick, setPics: setPics, startFlash: startFlash, quickBlink: quickBlink, engine: engine, initTheme: initTheme, mountRangeExport: mountRangeExport, mountRangeExport: mountRangeExport, mountDataTools: mountDataTools, mountCsvTools: mountCsvTools, csvExport: csvExport, maybeAutoBackup: maybeAutoBackup, setAutoBackup: setAutoBackup, setGoalSec: setGoalSec, GOALS: GOALS,
     dailySummary: dailySummary, sendSummary: sendSummary,
     KEY: KEY, CHRONO_KEY: CHRONO_KEY
   };

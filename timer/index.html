@@ -42,7 +42,7 @@
 <div id="updBar" class="updbar" hidden></div>
 <dialog id="lkOffDlg" class="lstdlg" style="max-width:420px">
   <h2>🔓 Turn off Outreach Lock</h2>
-  <p class="muted">Why do you want it off? Write it down, then wait. This goes in your bypass log.</p>
+  <p class="muted">Why do you want it off? Write it down; it goes in your bypass log.</p>
   <textarea id="lkWhy" rows="3" style="width:100%" maxlength="200" placeholder="Reason (at least 5 characters)" aria-label="Reason"></textarea>
   <p id="lkWait" class="muted"></p>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="ghost" id="lkOffCancel">Keep it on</button><button type="button" id="lkOffGo" disabled>Turn off</button></div>
@@ -95,7 +95,7 @@
       <div class="srcadd"><input id="lkHostNew" type="text" maxlength="80" placeholder="Add a site, e.g. reddit.com" aria-label="New blocked site"><button type="button" class="ghost" id="lkHostAdd">Add</button></div>
     </div>
     <div class="muted" id="lkStat"></div>
-    <div class="muted" id="lkNote" hidden>🔐 While the lock is on these settings are frozen (except the blocked-sites ticks). Turning it off takes a 2 minute wait and a typed reason.</div>
+    <div class="muted" id="lkNote" hidden>🔐 While the lock is on these settings are frozen (except the blocked-sites ticks). Turning it off needs a typed reason (no wait).</div>
     <div class="muted" id="lkLog"></div>
   </div>
   <h3 class="fuh" id="sec-src" data-sec="Sources">🏷️ Lead sources</h3>
@@ -370,7 +370,7 @@
     var offs = TSA.lockLog().filter(function (e) { return e.k === 'off'; }).slice(-8).reverse();
     $('lkLog').innerHTML = offs.length ? '<b>Bypass log</b><br>' + offs.map(function (e) { return new Date(e.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' · ' + esc(e.why || '—'); }).join('<br>') : '';
     var m = Math.floor(st.left / 60000), s = Math.floor(st.left / 1000) % 60;
-    $('lkStat').textContent = !st.on ? 'Off.' : (st.free ? '🔓 Free time: ' + m + ':' + (s < 10 ? '0' : '') + s + ' left · ' : st.scheduled ? '🔒 Locked · ' : '⏸ Outside your hours · ') + st.toward + '/' + st.every + ' outreaches toward the next ' + st.mins + ' min';
+    $('lkStat').textContent = !st.on ? 'Off.' : (st.scheduled ? '🔒 Locked · ' : '⏸ Outside your hours · ') + '🏦 Banked: ' + m + ':' + (s < 10 ? '0' : '') + s + ' · ' + st.toward + '/' + st.every + ' outreaches toward the next ' + st.mins + ' min';
   }
   function lkSave(p) { TSA.lockSet(p); S = TSA.get(); paintLock(); }
   var lkTimer = 0, lkEnd = 0;
@@ -383,7 +383,7 @@
   $('lkOn').addEventListener('change', function () {
     if ($('lkOn').checked) { lkSave({ on: true }); return; }
     $('lkOn').checked = true;                                // stays on until the wait is over
-    $('lkWhy').value = ''; lkEnd = Date.now() + 120000; clearInterval(lkTimer); lkTimer = setInterval(lkOffTick, 500); lkOffTick(); $('lkOffDlg').showModal();
+    $('lkWhy').value = ''; lkEnd = Date.now(); clearInterval(lkTimer); lkTimer = setInterval(lkOffTick, 500); lkOffTick(); $('lkOffDlg').showModal();
   });
   $('lkWhy').addEventListener('input', lkOffTick);
   $('lkOffCancel').addEventListener('click', lkOffClose);
@@ -894,6 +894,11 @@
       if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'names') return;
       if (TSA.setNames(m.names)) { S = TSA.get(); lastLstHtml = ''; renderFollow(); }
     });
+    window.addEventListener('message', function (e) {   // minutes spent on blocked sites (counted by the Capsule script)
+      var m = e.data;
+      if (e.origin !== location.origin || !m || m.channel !== 'timer-bridge' || m.from !== 'userscript' || m.type !== 'lock-spent') return;
+      if (TSA.lockSpent(m.spent)) S = TSA.get();
+    });
     var tdlOpenSeen = 0;
     var openInfoFor = function (it) { if (!it) return; try { window.focus(); } catch (x) {} window.dispatchEvent(new CustomEvent('tsa-open-links', { detail: { id: it.id } })); };
     window.addEventListener('message', function (e) {   // transcripts: records from the userscript, and 'open Info' from the transcript window (it was opened by this page)
@@ -1055,7 +1060,8 @@
           (ytOpen ? '<div class="ytmore">' + noteRows(x) + '</div>' : '') + '<div id="linksVids"></div></div>';
       }
       var AIS = [['Claude', 'https://claude.ai/new?q=', 'claude.ai'], ['ChatGPT', 'https://chatgpt.com/?q=', 'chatgpt.com'], ['Gemini', 'https://gemini.google.com/app?q=', 'gemini.google.com'],
-        ['Grok', 'https://grok.com/?q=', 'grok.com'], ['Manus', 'https://manus.im/app?q=', 'manus.im'], ['AI Studio', 'https://aistudio.google.com/prompts/new_chat#q=', 'aistudio.google.com'], ['Perplexity', 'https://www.perplexity.ai/search/new?q=', 'perplexity.ai']];
+        ['Grok', 'https://grok.com/?q=', 'grok.com'], ['Manus', 'https://manus.im/app?q=', 'manus.im'], ['AI Studio', 'https://aistudio.google.com/prompts/new_chat#q=', 'aistudio.google.com'], ['Perplexity', 'https://www.perplexity.ai/search/new?q=', 'perplexity.ai'],
+        ['Venice', 'https://venice.ai/chat/agent?q=', 'venice.ai'], ['Kimi', 'https://www.kimi.com/?q=', 'kimi.com'], ['DeepSeek', 'https://chat.deepseek.com/?q=', 'chat.deepseek.com'], ['Qwen', 'https://chat.qwen.ai/?q=', 'chat.qwen.ai'], ['Meta AI', 'https://www.meta.ai/?q=', 'meta.ai']];
       var aiTxt = encodeURIComponent('Hi, please just say hi back.');
       var aiHtml = '<div class="airow">' + AIS.map(function (a) {
         var u = a[1] + aiTxt, glue = u.indexOf('#') >= 0 ? '&' : '#';

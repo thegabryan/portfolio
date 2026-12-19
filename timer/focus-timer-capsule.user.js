@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.27
+// @version      2.28
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -55,7 +55,7 @@
   const K = {
     state: P + 'state:v1', sent: P + 'sent:v1', outbox: P + 'outbox:v1', pos: P + 'pos:v1',
     sites: P + 'sites:v1', sitesAt: P + 'sites-at:v1', snooze: P + 'snooze:v1', cmd: P + 'cmd:v1',
-    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', gpt: P + 'gptlimit:v1', lock: P + 'lock:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1', aip: P + 'ai-pending:v1'
+    ref: P + 'ref-dpr:v1', size: P + 'size:v1', ring: P + 'ring:v1', stop: P + 'stop:v1', chans: P + 'chans:v1', chatq: P + 'chatq:v1', gpt: P + 'gptlimit:v1', lock: P + 'lock:v1', spent: P + 'lockspent:v1', using: P + 'lockusing:v1', srcs: P + 'srcs:v1', addq: P + 'addq:v1', lastsrc: P + 'lastsrc:v1', stats: P + 'stats:v1', aip: P + 'ai-pending:v1'
   };
   const META = {
     work: ['💼', 'Work'], paused: ['⏸️', 'Paused'], workflow: ['🛠️', 'Workflow'],
@@ -134,7 +134,7 @@
       const since = +L.since || 0, cnt = (Array.isArray(o.clicks) ? o.clicks : []).filter(ms => ms >= since).length;
       const nxt = (Array.isArray(o.todo) ? o.todo : [])[0];
       const leads = [].concat(Array.isArray(o.todo) ? o.todo : [], Array.isArray(o.follow) ? o.follow : []).map(x => String(x.url || '').slice(0, 300)).filter(Boolean);
-      const pub = { allow: Array.isArray(L.allow) ? L.allow.slice(0, 100) : [], on: !!L.on, hosts: Array.isArray(L.hosts) ? L.hosts.filter(h => !(L.hostsOff || []).includes(h)).slice(0, 80) : [], allowYt: L.allowYt !== false, sched: L.sched || {}, freeUntil: +L.freeUntil || 0,
+      const pub = { allow: Array.isArray(L.allow) ? L.allow.slice(0, 100) : [], on: !!L.on, hosts: Array.isArray(L.hosts) ? L.hosts.filter(h => !(L.hostsOff || []).includes(h)).slice(0, 80) : [], allowYt: L.allowYt !== false, sched: L.sched || {}, earned: +L.earned || 0,
         toward: L.on ? Math.max(0, cnt - (+L.used || 0)) : 0, every: +L.every || 5, mins: +L.mins || 20,
         next: nxt ? { name: String(nxt.name || nxt.url || '').slice(0, 60), url: String(nxt.url || '').slice(0, 300) } : null, leads, goal: +o.goal || 0 };
       const lk = [];
@@ -150,6 +150,8 @@
       for (const [k, v] of Object.entries(feed)) { const id = v && v.id ? 'channel/' + String(v.id).toLowerCase() : ''; if (!id) continue; if (yk.has(String(k).toLowerCase())) yk.add(id); else if (yk.has(id)) yk.add(String(k).toLowerCase()); }
       for (const r of Object.values(o.tdl && typeof o.tdl === 'object' ? o.tdl : {})) { const a = r && r.uc ? 'channel/' + String(r.uc).toLowerCase() : '', b2 = r && r.h ? String(r.h).toLowerCase() : ''; if ((a && yk.has(a)) || (b2 && yk.has(b2))) { if (a) yk.add(a); if (b2) yk.add(b2); } }
       pub.ykeys = [...yk].slice(0, 1500);
+      { const sp = get(K.spent, { ms: 0, at: 0 }); let ms = sp.ms || 0; if (ms > pub.earned) { ms = pub.earned; set(K.spent, { ms, at: sp.at || 0 }); }
+        window.postMessage({ channel: 'timer-bridge', from: 'userscript', type: 'lock-spent', spent: ms }, location.origin); }
       const sig = JSON.stringify(pub);
       if (sig !== get(K.lock + ':sig', '')) { set(K.lock, pub); set(K.lock + ':sig', sig); }
     };
@@ -675,6 +677,7 @@
     };
     // a new AI chat (Claude / ChatGPT / Gemini) opened from the timer's AI button gets linked to that creator once it has its own address
     const AI_CHAT = { 'claude.ai': /^\/chat\/[\w-]{8,}/, 'chatgpt.com': /^\/c\/[\w-]{8,}/, 'gemini.google.com': /^\/app\/[\w-]{8,}/,
+      'venice.ai': /^\/chat\/(?!agent\/?$)[\w-]{6,}/, 'www.kimi.com': /^\/chat\/[\w-]{8,}/, 'kimi.com': /^\/chat\/[\w-]{8,}/, 'chat.deepseek.com': /^\/a\/chat\/s\/[\w-]{8,}/, 'chat.qwen.ai': /^\/c\/[\w-]{8,}/, 'www.meta.ai': /^\/prompt\/[\w-]{8,}/, 'meta.ai': /^\/prompt\/[\w-]{8,}/,
       'grok.com': /^\/c\/[\w-]{8,}/, 'manus.im': /^\/app\/[\w-]{8,}/, 'aistudio.google.com': /^\/prompts\/(?!new_chat)[\w-]{8,}/, 'www.perplexity.ai': /^\/search\/(?!new\b)[\w.-]{6,}/, 'perplexity.ai': /^\/search\/(?!new\b)[\w.-]{6,}/ };
     try {   // the timer's AI button also puts the creator in the address (#ftc=...), so nothing depends on the timer page's message
       const hm = /[#&]ftc=([^&]+)/.exec(location.hash);
@@ -932,12 +935,16 @@
         </style><div class="w"><div class="c"><h1>🔒 Outreach Lock</h1><p id="host"></p><div class="bar"><i id="bar"></i></div><p id="prog"></p><div id="btns"></div></div></div>`);
         return { el, r };
       };
+      let useBtn = null, stopBtn = null, chipT = null;
       const render = () => {
         const L = lockInfo(), now = Date.now();
         const mine = L && L.on && Array.isArray(L.hosts) && L.hosts.some(hostMatch) && inSched(L, now);
-        const free = mine && L.freeUntil > now;
-        // keep media quiet while blocked
-        if (mine && !free) {
+        const sp = get(K.spent, { ms: 0, at: 0 }), bank = Math.max(0, (L ? (L.earned || 0) : 0) - (sp.ms || 0));
+        const hk = mine ? (L.hosts.find(hostMatch) || lh) : '';
+        const using = mine ? get(K.using, {}) : {};
+        if (mine && using[hk] && bank <= 0) { delete using[hk]; set(K.using, using); }
+        const usingHere = mine && !!using[hk] && bank > 0;
+        if (mine && !usingHere) {
           let allowed = linkedOk(L) || /^\/(accounts\/login|login|signin|i\/flow\/login|oauth|auth)(\/|$)/i.test(location.pathname), waiting = false;
           if (!allowed && L.allowYt && hostMatch('youtube.com')) {
             if (location.href !== seenHref) { seenHref = location.href; hrefAt = now; }
@@ -960,26 +967,42 @@
             const bt = q('#btns');
             if (!bt.dataset.set) {
               bt.dataset.set = '1';
+              useBtn = document.createElement('button');
               const b1 = document.createElement('button'), b2 = document.createElement('button');
               b1.textContent = L.next ? '➡️ Open next lead' : '📋 Open outreach lists'; b2.textContent = '⏱ Open timer'; b2.className = 'g';
+              useBtn.addEventListener('click', () => { const u = get(K.using, {}); u[hk] = Date.now(); set(K.using, u); render(); });
               b1.addEventListener('click', () => { const l = get(K.lock, null) || L; if (l.next && /^https?:/i.test(l.next.url)) location.href = l.next.url; else window.open(TIMER_URL, '_self'); });
               b2.addEventListener('click', () => { window.open(TIMER_URL, '_self'); });
-              bt.append(b1, b2);
+              bt.append(useBtn, b1, b2);
             }
+            if (useBtn) { const m = Math.floor(bank / 60000), s = Math.floor(bank / 1000) % 60; useBtn.hidden = bank <= 0; useBtn.textContent = `🔓 Spend free time here (${m}:${String(s).padStart(2, '0')} banked)`; }
             document.querySelectorAll('video,audio').forEach(v => { try { v.pause(); } catch { /* ignore */ } });
             if (chip) { chip.remove(); chip = null; }
             return;
           }
         }
-        if (overlay) { overlay.el.remove(); overlay = null; }
-        if (!free && warnEl) { try { warnEl.remove(); } catch { /* ignore */ } warnEl = null; }
-        if (free) {
-          const left = Math.max(0, Math.floor((L.freeUntil - now) / 1000)), mm = Math.floor(left / 60), ss = left % 60, warn = left <= 60;
-          if (!chip) { chip = document.createElement('div'); document.documentElement.appendChild(chip); }
-          chip.title = 'Free time left';
-          chip.style.cssText = 'all:initial;position:fixed;right:12px;bottom:12px;z-index:2147483646;font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:999px;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.25);background:' + (warn ? '#ffd24a' : 'rgba(255,255,255,.92)') + ';color:#222;';
-          if (warn && warned !== L.freeUntil) {   // one pop-up when a minute is left
-            warned = L.freeUntil;
+        if (overlay) { overlay.el.remove(); overlay = null; useBtn = null; }
+        if (!usingHere && warnEl) { try { warnEl.remove(); } catch { /* ignore */ } warnEl = null; }
+        if (usingHere) {
+          // the bank runs down only while this tab is on screen (one clock, shared by all tabs)
+          if (document.visibilityState === 'visible') {
+            const dt = now - (sp.at || 0);
+            if (dt >= 900) set(K.spent, { ms: (sp.ms || 0) + Math.min(dt, 3000), at: now });
+          }
+          const left = Math.max(0, Math.floor(bank / 1000)), mm = Math.floor(left / 60), ss = left % 60, warn = left <= 60;
+          if (!chip) {
+            chip = document.createElement('div'); document.documentElement.appendChild(chip);
+            chipT = document.createElement('span'); stopBtn = document.createElement('button'); stopBtn.textContent = '⏹'; stopBtn.title = 'Stop spending free time here (the lock comes back)';
+            stopBtn.setAttribute('style', 'all:initial;cursor:pointer;margin-left:8px;font:600 13px system-ui,sans-serif;');
+            stopBtn.addEventListener('click', () => { const u = get(K.using, {}); delete u[hk]; set(K.using, u); render(); });
+            chip.append(chipT, stopBtn);
+          }
+          chip.title = 'Free time banked';
+          chip.style.cssText = 'all:initial;position:fixed;right:12px;bottom:12px;z-index:2147483646;font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.25);background:' + (warn ? '#ffd24a' : 'rgba(255,255,255,.92)') + ';color:#222;';
+          chipT.textContent = (warn ? '⏳ ' : '🔓 ') + mm + ':' + String(ss).padStart(2, '0') + (warn ? ' left' : '');
+          if (!warn) warned = 0;
+          if (warn && !warned) {   // one pop-up when a minute is left
+            warned = 1;
             warnEl = document.createElement('div');
             warnEl.setAttribute('style', 'all:initial;position:fixed;right:12px;bottom:54px;z-index:2147483647;font:600 14px system-ui,sans-serif;padding:12px 16px;border-radius:12px;background:#ffd24a;color:#222;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;max-width:260px;');
             warnEl.textContent = '⏳ 1 minute of free time left. Save what you are doing; the lock comes back. (click to close)';
@@ -987,7 +1010,6 @@
             document.documentElement.appendChild(warnEl);
             setTimeout(() => { try { warnEl.remove(); } catch { /* ignore */ } }, 15000);
           }
-          chip.textContent = (warn ? '⏳ ' : '🔓 ') + mm + ':' + String(ss).padStart(2, '0') + (warn ? ' left' : '');
         } else if (chip) { chip.remove(); chip = null; }
       };
       if (lh === 'gabryan.com' || location.pathname.startsWith('/timer')) return;   // never lock the timer site itself
