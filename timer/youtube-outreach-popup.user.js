@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.16
+// @version      2.17
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -52,7 +52,7 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', names: P + 'names:v1', tdl: P + 'tdl:v1', open: P + 'open:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
+  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', gone: P + 'gone:v1', names: P + 'names:v1', tdl: P + 'tdl:v1', open: P + 'open:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
@@ -99,6 +99,7 @@
       Object.values(o.notes || {}).forEach(v => texts.push(v));
       const keys = [...channelKeys(texts.join(' \n '))].sort();
       if (JSON.stringify(keys) !== JSON.stringify(get(K.known, []))) set(K.known, keys);
+      { const g = readMap(K.gone), ks = new Set(withAliases(keys)); let c = false; for (const k of Object.keys(g)) if (!ks.has(k)) { delete g[k]; c = true; } if (c) set(K.gone, g); }   // removal applied: forget the mask
       // where each channel stands (shown on the YouTube pill): to reach out / outreached + follow-up date / finished...
       const st = {}, rank = { todo: 4, active: 3, replied: 2, done: 2, stopped: 1, logged: 0 };
       const put = (text, rec) => { for (const k of channelKeys(text)) { const cur = st[k]; if (!cur || (rank[rec.s] ?? 0) > (rank[cur.s] ?? 0) || ((rank[rec.s] ?? 0) === (rank[cur.s] ?? 0) && (rec.t || 0) > (cur.t || 0))) st[k] = rec; } };
@@ -295,6 +296,19 @@
       };
       return h;
     };
+    // creators just removed here: the pill treats them as not in the lists straight away (the timer site applies the removal later, when its page is open)
+    const goneNow = () => { const g = readMap(K.gone), now = Date.now(); let ch = false; for (const k of Object.keys(g)) if (now - g[k] > 15 * 60 * 1000) { delete g[k]; ch = true; } if (ch) set(K.gone, g); return g; };
+    // a short message BELOW the pill, so the pill stays usable while it is shown
+    function notice(html) {
+      const el = document.createElement('div');
+      el.setAttribute('style', 'all:initial;position:fixed;top:120px;right:16px;z-index:2147483647;');
+      const r = el.attachShadow({ mode: 'closed' });
+      setHTML(r, `<style>.n{max-width:300px;padding:8px 12px;border-radius:10px;background:#fff;color:#1d6b35;border:1px solid #ccc;box-shadow:0 4px 14px rgba(0,0,0,.25);font:600 13px Roboto,Arial,sans-serif;cursor:pointer}.n span{font-weight:400;color:#555;font-size:12px}</style><div class="n">${html}</div>`);
+      r.addEventListener('click', () => el.remove());
+      document.documentElement.appendChild(el);
+      setTimeout(() => { try { const b = host && host.getBoundingClientRect(); if (b && b.height) { el.style.top = Math.round(b.bottom + 6) + 'px'; el.style.right = Math.max(0, Math.round(innerWidth - b.right)) + 'px'; } } catch { /* default place */ } }, 60);
+      setTimeout(() => el.remove(), 4000);
+    }
     // after any popup closes: back to the small pill (only for the channel the page is showing)
     const afterClose = () => {
       closePopup();
@@ -394,7 +408,7 @@
       const queue = readList(K.queue);
       queue.push({ id, kind, name: ch.name, url: ch.url, ts: at || Date.now(), keys: ch.keys, pic: readPic(), note: String(note || '').trim().slice(0, 1000) });
       set(K.queue, queue);
-      const chosen = readMap(K.chosen); ch.keys.forEach(k => { chosen[k] = Date.now(); }); set(K.chosen, chosen);
+      const chosen = readMap(K.chosen); ch.keys.forEach(k => { chosen[k] = Date.now(); }); set(K.chosen, chosen); { const g0 = readMap(K.gone); ch.keys.forEach(k => { delete g0[k]; }); set(K.gone, g0); }
     }
 
     // "I already outreached": ask when it happened (default now); follow-ups count from that date
@@ -415,8 +429,7 @@
         if (b.dataset.a !== 'save') { const d = new Date(); d.setDate(d.getDate() - (+b.dataset.a)); inp.value = stamp(d); return; }
         let at = new Date(inp.value).getTime(); if (!(at > 0) || at > Date.now()) at = Date.now();
         queueItem('done', ch, at, note); setTimeout(() => openAboutForEmail(ch), 600);
-        setHTML(box, '<div class="ok">Counted +1 and follow-ups will start ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span></div>');
-        setTimeout(afterClose, 3500);
+        afterClose(); notice('Counted +1 and follow-ups will start ✓<br><span>It reaches your timer site when that page is open.</span>');
       });
     }
 
@@ -458,8 +471,7 @@
         if (kind === 'later') { snooze(); afterClose(); return; }
         if (kind === 'done') { askWhen(root, cur(), noteBox.value); return; }
         queueItem(kind, cur(), 0, noteBox.value); setTimeout(() => openAboutForEmail(ch), 600);
-        setHTML(root.querySelector('.box'), `<div class="ok">${kind === 'done' ? 'Counted +1 and follow-ups will start' : 'Added to “To reach out”'} ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span></div>`);
-        setTimeout(afterClose, 3500);
+        afterClose(); notice(`${kind === 'done' ? 'Counted +1 and follow-ups will start' : 'Added to “To reach out”'} ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span>`);
       });
       enterKeys(noteBox, () => noteBox.blur());   // Enter just leaves the box; the buttons decide what happens
       document.documentElement.appendChild(host);
@@ -492,8 +504,7 @@
       const save = () => {
         const text = ta.value.trim(); if (!text) { ta.focus(); return; }
         const q = readList(K.noteq); q.push({ qid: `n-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys: ch.keys, text: text.slice(0, 1000), ts: Date.now() }); set(K.noteq, q);
-        setHTML(root.querySelector('.box'), '<div class="ok">Note saved ✓<br><span style="font-weight:400;color:#555;font-size:12px">It reaches your timer site when that page is open.</span></div>');
-        setTimeout(afterClose, 2500);
+        afterClose(); notice('Note saved ✓<br><span>It reaches your timer site when that page is open.</span>');
       };
       root.addEventListener('click', e => {
         if (e.target.classList.contains('x')) { afterClose(); return; }
@@ -529,8 +540,8 @@
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.k === 'no') { afterClose(); return; }
         const q = readList(K.delq); q.push({ qid: `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys: ch.keys, ts: Date.now() }); set(K.delq, q);
-        setHTML(root.querySelector('.box'), '<div class="ok">Removed ✓<br><span style="font-weight:400;color:#555;font-size:12px">Your timer site applies it when that page is open.</span></div>');
-        setTimeout(afterClose, 2500);
+        const g = readMap(K.gone), chs = readMap(K.chosen); ch.keys.forEach(k => { g[k] = Date.now(); delete chs[k]; }); set(K.gone, g); set(K.chosen, chs);
+        afterClose(); notice('Removed ✓<br><span>Your timer site applies it when that page is open.</span>');
       });
       document.documentElement.appendChild(host);
     }
@@ -734,7 +745,7 @@
     }
 
     // ---- the always-visible pill: where this creator stands + 🔗 links, 📝 note, 📁 their file on the timer site
-    const isKnown = ch => { const known = new Set(knownList()), chosen = readMap(K.chosen); return ch.keys.some(k => known.has(k) || chosen[k]); };
+    const isKnown = ch => { const known = new Set(knownList()), chosen = readMap(K.chosen), gone = goneNow(); return ch.keys.some(k => !gone[k] && (known.has(k) || chosen[k])); };
     function statusText(ch) {
       const st = readMap(K.status); let rec = null;
       for (const k of ch.keys) if (st[k]) rec = st[k];
@@ -948,8 +959,8 @@
       if (!lastSaved || lastSaved.url !== ch.url || lastSaved.name !== ch.name) set(K.last, { name: ch.name, url: ch.url, ts: Date.now() });
       savePic();
       if (shownFor === ch.urlKey) return;
-      const known = new Set(knownList()), chosen = readMap(K.chosen), snooze = readMap(K.snooze);
-      if (ch.keys.some(k => known.has(k) || chosen[k])) { shownFor = ch.urlKey; showPill(ch); return; }                  // already in a list: pill
+      const known = new Set(knownList()), chosen = readMap(K.chosen), snooze = readMap(K.snooze), gone = goneNow();
+      if (ch.keys.some(k => !gone[k] && (known.has(k) || chosen[k]))) { shownFor = ch.urlKey; showPill(ch); return; }                  // already in a list: pill
       if (ch.keys.some(k => snooze[k] && Date.now() - snooze[k] < SNOOZE_MS)) { shownFor = ch.urlKey; showPill(ch); return; } // said "Not now" today: pill
       shownFor = ch.urlKey;
       showPopup(ch);
