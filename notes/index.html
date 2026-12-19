@@ -3613,6 +3613,62 @@ function bindBody(body, card, n) {
   });
 }
 
+// Text selected in a shown note + typing / Delete / Backspace / Enter = edit that selection (Ctrl+Z undoes it while editing, and an Undo button stays after)
+function textOffsetAt(body, text, node, off) {
+  try {
+    if (!node || !body.contains(node)) return null;
+    const r = document.createRange();
+    r.selectNodeContents(body);
+    r.setEnd(node, off);
+    const before = r.toString();
+    const lines = text.split('\n');
+    const li = before.split('\n').length - 1;
+    const col = before.length - (before.lastIndexOf('\n') + 1);
+    let pos = 0;
+    for (let i = 0; i < li && i < lines.length; i++) pos += lines[i].length + 1;
+    const line = lines[Math.min(li, lines.length - 1)] || '';
+    const m = TODO_RE.exec(line);
+    pos += m && col > m[1].length ? line.length - m[3].length + (col - m[1].length) : col;
+    return Math.max(0, Math.min(pos, text.length));
+  } catch (e) { return null; }
+}
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (selecting || view === 'trash') return;
+  const t = e.target;
+  if (t && (t.closest && t.closest('input, textarea, select, [contenteditable], dialog[open]'))) return;
+  const k = e.key, printable = k.length === 1, kind = printable ? 'type' : (k === 'Backspace' || k === 'Delete') ? 'del' : k === 'Enter' ? 'enter' : '';
+  if (!kind) return;
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+  const rg = sel.getRangeAt(0);
+  const bodyEl = (rg.commonAncestorContainer.nodeType === 1 ? rg.commonAncestorContainer : rg.commonAncestorContainer.parentElement)?.closest('.body');
+  const card = bodyEl && bodyEl.closest('.message');
+  const n = card && notes.find(x => x.id === card.dataset.id);
+  if (!n) return;
+  let a = textOffsetAt(bodyEl, n.text, rg.startContainer, rg.startOffset), b = textOffsetAt(bodyEl, n.text, rg.endContainer, rg.endOffset);
+  const picked = String(sel);
+  if (a == null || b == null || a >= b || n.text.slice(a, b).replace(/\s+/g, ' ').trim() !== picked.replace(/\s+/g, ' ').trim()) {
+    // the shown text differs from the saved text (tags, links, checkboxes): use the selected words when they appear exactly once
+    const i = n.text.indexOf(picked);
+    if (!picked.trim() || i < 0 || n.text.indexOf(picked, i + 1) >= 0) return;   // cannot tell where: leave the key alone
+    a = i; b = i + picked.length;
+  }
+  e.preventDefault(); e.stopPropagation();
+  const orig = n.text, origUpdated = n.updated;
+  sel.removeAllRanges();
+  enterEdit(card, n, a);
+  const ta = card.querySelector('textarea.edit'); if (!ta) return;
+  ta.setSelectionRange(a, b);
+  try { document.execCommand(kind === 'del' ? 'delete' : 'insertText', false, kind === 'type' ? k : kind === 'enter' ? '\n' : undefined); }
+  catch (err) { ta.setRangeText(kind === 'type' ? k : kind === 'enter' ? '\n' : '', a, b, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.addEventListener('blur', () => setTimeout(() => {
+    if (ta.isConnected || n.text === orig) return;
+    toast('Note edited', 'Undo', () => { n.text = orig; if (origUpdated) n.updated = origUpdated; else delete n.updated; persist(); render(); });
+  }, 80));
+}, true);
+
 // Where in the note's text did the user click? (null when the browser can't tell)
 function caretOffset(body, text, x, y) {
   let node = null, off = 0;
