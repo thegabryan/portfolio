@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.23
+// @version      2.24
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -878,7 +878,7 @@
     (() => {
       const lh = location.hostname.replace(/^www\./, '').toLowerCase();
       const hostMatch = h => lh === h || lh.endsWith('.' + h);
-      let overlay = null, chip = null;
+      let overlay = null, chip = null, warned = 0, warnEl = null;
       const lockInfo = () => get(K.lock, null);
       const inSched = (L, now) => {
         if (!L.sched || !L.sched.on) return true;
@@ -945,11 +945,21 @@
           }
         }
         if (overlay) { overlay.el.remove(); overlay = null; }
+        if (!free && warnEl) { try { warnEl.remove(); } catch { /* ignore */ } warnEl = null; }
         if (free) {
           const left = Math.max(0, Math.floor((L.freeUntil - now) / 1000)), mm = Math.floor(left / 60), ss = left % 60, warn = left <= 60;
           if (!chip) { chip = document.createElement('div'); document.documentElement.appendChild(chip); }
           chip.title = 'Free time left';
           chip.style.cssText = 'all:initial;position:fixed;right:12px;bottom:12px;z-index:2147483646;font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:999px;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.25);background:' + (warn ? '#ffd24a' : 'rgba(255,255,255,.92)') + ';color:#222;';
+          if (warn && warned !== L.freeUntil) {   // one pop-up when a minute is left
+            warned = L.freeUntil;
+            warnEl = document.createElement('div');
+            warnEl.setAttribute('style', 'all:initial;position:fixed;right:12px;bottom:54px;z-index:2147483647;font:600 14px system-ui,sans-serif;padding:12px 16px;border-radius:12px;background:#ffd24a;color:#222;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;max-width:260px;');
+            warnEl.textContent = '⏳ 1 minute of free time left. Save what you are doing; the lock comes back. (click to close)';
+            warnEl.addEventListener('click', () => warnEl.remove());
+            document.documentElement.appendChild(warnEl);
+            setTimeout(() => { try { warnEl.remove(); } catch { /* ignore */ } }, 15000);
+          }
           chip.textContent = (warn ? '⏳ ' : '🔓 ') + mm + ':' + String(ss).padStart(2, '0') + (warn ? ' left' : '');
         } else if (chip) { chip.remove(); chip = null; }
       };

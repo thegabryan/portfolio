@@ -70,6 +70,11 @@
     <p class="muted" id="tcount" style="margin:8px 0 0"></p>
   </section>
 
+  <section class="card" id="lockCard" hidden>
+    <div class="head"><h2>🔒 Outreach Lock</h2><span class="muted" id="lockSub"></span></div>
+    <div id="lockLog" class="muted"></div>
+  </section>
+
   <p class="hint">Edit a lead from the timer page (📋 Outreach lists → ✏️ Edit) or with the ✏️ button in the tracker. Same data as the lists, nothing to enter twice.</p>
 </div>
 
@@ -200,6 +205,12 @@
         t += '<td>' + (l.ni ? '✔' : '') + '</td><td class="nt">' + esc(l.note) + '</td></tr>';
         return t;
       }).join('') + '</tbody>';
+    (function () {
+      var lg = TSA.lockLog(), offs = lg.filter(function (e) { return e.k === 'off'; }).reverse(), ons = lg.filter(function (e) { return e.k === 'on'; }).length, earned = lg.filter(function (e) { return e.k === 'earn'; }).reduce(function (a, e) { return a + (e.n || 0); }, 0);
+      $('lockCard').hidden = !lg.length;
+      $('lockSub').textContent = ons + ' time' + (ons === 1 ? '' : 's') + ' switched on · ' + offs.length + ' bypass' + (offs.length === 1 ? '' : 'es') + ' · ' + earned + ' min free time earned';
+      $('lockLog').innerHTML = offs.length ? offs.slice(0, 30).map(function (e) { return esc(new Date(e.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + ' · ' + esc(e.why || '—'); }).join('<br>') : 'No bypasses yet. 💪';
+    })();
     $('tcount').textContent = list.length + ' of ' + P.leads.length + ' leads shown. Grey = not interested, green = closed, amber = follow-up due.';
   }
 
