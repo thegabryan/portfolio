@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.26
+// @version      2.27
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -134,7 +134,7 @@
       const since = +L.since || 0, cnt = (Array.isArray(o.clicks) ? o.clicks : []).filter(ms => ms >= since).length;
       const nxt = (Array.isArray(o.todo) ? o.todo : [])[0];
       const leads = [].concat(Array.isArray(o.todo) ? o.todo : [], Array.isArray(o.follow) ? o.follow : []).map(x => String(x.url || '').slice(0, 300)).filter(Boolean);
-      const pub = { allow: Array.isArray(L.allow) ? L.allow.slice(0, 100) : [], on: !!L.on, hosts: Array.isArray(L.hosts) ? L.hosts.slice(0, 80) : [], allowYt: L.allowYt !== false, sched: L.sched || {}, freeUntil: +L.freeUntil || 0,
+      const pub = { allow: Array.isArray(L.allow) ? L.allow.slice(0, 100) : [], on: !!L.on, hosts: Array.isArray(L.hosts) ? L.hosts.filter(h => !(L.hostsOff || []).includes(h)).slice(0, 80) : [], allowYt: L.allowYt !== false, sched: L.sched || {}, freeUntil: +L.freeUntil || 0,
         toward: L.on ? Math.max(0, cnt - (+L.used || 0)) : 0, every: +L.every || 5, mins: +L.mins || 20,
         next: nxt ? { name: String(nxt.name || nxt.url || '').slice(0, 60), url: String(nxt.url || '').slice(0, 300) } : null, leads, goal: +o.goal || 0 };
       const lk = [];
@@ -143,6 +143,13 @@
         for (const c of (Array.isArray(x.chats) ? x.chats : [])) if (c && c.url) lk.push(String(c.url).slice(0, 400));
       }
       pub.links = [...new Set(lk)].slice(0, 600);
+      // every YouTube name a listed channel is known by: handle, channel id, and the pairs learned from the video feed and from transcripts
+      const yk = new Set(), ykOf = u => { const m = /youtube\.com\/(@[^/?#]+|channel\/UC[\w-]{22})/i.exec(String(u || '')); if (!m) return ''; try { return decodeURIComponent(m[1]).toLowerCase(); } catch { return m[1].toLowerCase(); } };
+      for (const u of lk) { const k = ykOf(u); if (k) yk.add(k); }
+      const feed = o.feed && typeof o.feed === 'object' ? o.feed : {};
+      for (const [k, v] of Object.entries(feed)) { const id = v && v.id ? 'channel/' + String(v.id).toLowerCase() : ''; if (!id) continue; if (yk.has(String(k).toLowerCase())) yk.add(id); else if (yk.has(id)) yk.add(String(k).toLowerCase()); }
+      for (const r of Object.values(o.tdl && typeof o.tdl === 'object' ? o.tdl : {})) { const a = r && r.uc ? 'channel/' + String(r.uc).toLowerCase() : '', b2 = r && r.h ? String(r.h).toLowerCase() : ''; if ((a && yk.has(a)) || (b2 && yk.has(b2))) { if (a) yk.add(a); if (b2) yk.add(b2); } }
+      pub.ykeys = [...yk].slice(0, 1500);
       const sig = JSON.stringify(pub);
       if (sig !== get(K.lock + ':sig', '')) { set(K.lock, pub); set(K.lock + ':sig', sig); }
     };
@@ -892,19 +899,19 @@
         return a <= b ? (m >= a && m < b) : (m >= a || m < b);
       };
       // which YouTube channel is on this page (handle or UC id), '' when it is not a channel or watch page
-      const ytKey = () => {
-        const p = location.pathname;
-        let m = /^\/(@[^/]+)/.exec(p) || /^\/(channel\/UC[\w-]{22})/.exec(p);
-        if (m) { try { return decodeURIComponent(m[1]).toLowerCase(); } catch { return m[1].toLowerCase(); } }
+      const keyOfHref = hr => { const m = /^(?:https?:\/\/(?:www\.)?youtube\.com)?\/(@[^/?#]+)/i.exec(hr || '') || /(?:^|\/)(channel\/UC[\w-]{22})/i.exec(hr || ''); if (!m) return ''; try { return decodeURIComponent(m[1]).toLowerCase(); } catch { return m[1].toLowerCase(); } };
+      // the channel(s) this page belongs to: from the address, or (video pages) from the owner link and the page's own channel tags
+      const ytKeys = () => {
+        const out = [], p = location.pathname, own = keyOfHref(p);
+        if (own && !/^\/(watch|shorts|live)/.test(p)) return [own];
         if (/^\/(watch|shorts|live)/.test(p)) {
-          const a = document.querySelector('ytd-watch-metadata ytd-channel-name a[href], ytd-video-owner-renderer a[href], #owner a[href]');
-          const hr = a && a.getAttribute('href') || '';
-          m = /^\/(@[^/?#]+)/.exec(hr) || /^\/(channel\/UC[\w-]{22})/.exec(hr);
-          if (m) { try { return decodeURIComponent(m[1]).toLowerCase(); } catch { return m[1].toLowerCase(); } }
+          for (const a of document.querySelectorAll('ytd-watch-metadata ytd-channel-name a[href], ytd-video-owner-renderer a[href], #owner a[href], span[itemprop="author"] link[itemprop="url"]')) { const k = keyOfHref(a.getAttribute('href')); if (k) out.push(k); }
+          const cid = document.querySelector('meta[itemprop="channelId"]'); if (cid && /^UC[\w-]{22}$/.test(cid.content || '')) out.push('channel/' + cid.content.toLowerCase());
         }
-        return '';
+        return out;
       };
-      const leadKeys = L => { const s = new Set(); for (const u of L.leads || []) { const m = /youtube\.com\/(@[^/?#]+|channel\/UC[\w-]{22})/i.exec(u); if (m) { try { s.add(decodeURIComponent(m[1]).toLowerCase()); } catch { s.add(m[1].toLowerCase()); } } } return s; };
+      const ytKey = () => ytKeys()[0] || '';
+      const leadKeys = L => { const s = new Set(L.ykeys || []); for (const u of L.leads || []) { const m = /youtube\.com\/(@[^/?#]+|channel\/UC[\w-]{22})/i.exec(u); if (m) { try { s.add(decodeURIComponent(m[1]).toLowerCase()); } catch { s.add(m[1].toLowerCase()); } } } return s; };
       // every link saved on a channel (Info popup: chats, profiles, DMs…) stays open: same page, or a page below the saved one
       const normU = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '').toLowerCase() + x.pathname.replace(/\/+$/, '') + (x.pathname === '/watch' ? '?v=' + x.searchParams.get('v') : ''); } catch { return ''; } };
       const linkedOk = L => {
@@ -931,23 +938,23 @@
         const free = mine && L.freeUntil > now;
         // keep media quiet while blocked
         if (mine && !free) {
-          let allowed = linkedOk(L), waiting = false;
+          let allowed = linkedOk(L) || /^\/(accounts\/login|login|signin|i\/flow\/login|oauth|auth)(\/|$)/i.test(location.pathname), waiting = false;
           if (!allowed && L.allowYt && hostMatch('youtube.com')) {
             if (location.href !== seenHref) { seenHref = location.href; hrefAt = now; }
             const al = new Set(L.allow || []), vid = new URLSearchParams(location.search).get('v') || ((/^\/(?:shorts|live)\/([\w-]{11})/.exec(location.pathname) || [])[1]) || '';
             const isWatch = /^\/(watch|shorts|live)/.test(location.pathname);
             if (vid && al.has('v:' + vid)) allowed = true;
             else if (isWatch) {   // the channel of a video shows up a moment after the page: decide only when it is really known
-              const k = now - hrefAt < 1500 ? '' : ytKey();
-              if (k) allowed = leadKeys(L).has(k) || al.has(k);
+              const ks = now - hrefAt < 1500 ? [] : ytKeys();
+              if (ks.length) allowed = ks.some(k => leadKeys(L).has(k) || al.has(k));
               else waiting = now - hrefAt < 7000;
-            } else { const k = ytKey(); allowed = !!k && (leadKeys(L).has(k) || al.has(k)); }
+            } else { allowed = ytKeys().some(k => leadKeys(L).has(k) || al.has(k)); }
           }
           if (waiting) return;   // nothing is shown or removed until we know
           if (!allowed) {
             if (!overlay) { overlay = mk(); document.documentElement.appendChild(overlay.el); }
             const q = s => overlay.r.querySelector(s);
-            q('#host').textContent = lh + ' is locked.';
+            q('#host').textContent = lh + ' is locked.  (saved links known: ' + (L.links || []).length + ' · YouTube names known: ' + (L.ykeys || []).length + ')';
             q('#bar').style.width = Math.min(100, Math.round(100 * (L.toward || 0) / (L.every || 5))) + '%';
             q('#prog').textContent = `${L.toward || 0}/${L.every} outreaches → ${L.mins} min free` + (L.next ? ` · next lead: ${L.next.name}` : '');
             const bt = q('#btns');
