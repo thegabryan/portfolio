@@ -2058,6 +2058,13 @@
       root.document.addEventListener('mouseup', swallow, true);
       setTimeout(function () { root.document.removeEventListener('click', swallow, true); root.document.removeEventListener('mouseup', swallow, true); }, 350);
     }, true);
+    /* selecting text inside a popup and letting go over the dark backdrop must not count as "click on the backdrop" */
+    var downIn = null;
+    root.document.addEventListener('mousedown', function (e) { downIn = e.target; }, true);
+    root.document.addEventListener('click', function (e) {
+      var d = e.target;
+      if (d && d.tagName === 'DIALOG' && downIn && downIn !== d && d.contains(downIn)) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
     root.document.addEventListener('cancel', function (e) {      // the popup's own Esc handling
       var d = e.target;
       if (d && d.querySelectorAll && [].some.call(d.querySelectorAll('textarea, input'), function (el) { return isText(el) && el.value.trim(); })) e.preventDefault();

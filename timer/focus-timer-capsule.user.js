@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.25
+// @version      2.26
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -137,6 +137,12 @@
       const pub = { allow: Array.isArray(L.allow) ? L.allow.slice(0, 100) : [], on: !!L.on, hosts: Array.isArray(L.hosts) ? L.hosts.slice(0, 80) : [], allowYt: L.allowYt !== false, sched: L.sched || {}, freeUntil: +L.freeUntil || 0,
         toward: L.on ? Math.max(0, cnt - (+L.used || 0)) : 0, every: +L.every || 5, mins: +L.mins || 20,
         next: nxt ? { name: String(nxt.name || nxt.url || '').slice(0, 60), url: String(nxt.url || '').slice(0, 300) } : null, leads, goal: +o.goal || 0 };
+      const lk = [];
+      for (const x of [].concat(Array.isArray(o.todo) ? o.todo : [], Array.isArray(o.follow) ? o.follow : [])) {
+        if (x.url) lk.push(String(x.url).slice(0, 400));
+        for (const c of (Array.isArray(x.chats) ? x.chats : [])) if (c && c.url) lk.push(String(c.url).slice(0, 400));
+      }
+      pub.links = [...new Set(lk)].slice(0, 600);
       const sig = JSON.stringify(pub);
       if (sig !== get(K.lock + ':sig', '')) { set(K.lock, pub); set(K.lock + ':sig', sig); }
     };
@@ -899,6 +905,12 @@
         return '';
       };
       const leadKeys = L => { const s = new Set(); for (const u of L.leads || []) { const m = /youtube\.com\/(@[^/?#]+|channel\/UC[\w-]{22})/i.exec(u); if (m) { try { s.add(decodeURIComponent(m[1]).toLowerCase()); } catch { s.add(m[1].toLowerCase()); } } } return s; };
+      // every link saved on a channel (Info popup: chats, profiles, DMs…) stays open: same page, or a page below the saved one
+      const normU = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '').toLowerCase() + x.pathname.replace(/\/+$/, '') + (x.pathname === '/watch' ? '?v=' + x.searchParams.get('v') : ''); } catch { return ''; } };
+      const linkedOk = L => {
+        const cur = normU(location.href); if (!cur) return false;
+        return (L.links || []).some(u => { const n = normU(u); return n && (cur === n || (n.includes('/') && cur.startsWith(n + '/')) ); });
+      };
       const mk = () => {
         const el = document.createElement('div');
         el.setAttribute('style', 'all:initial;position:fixed;inset:0;z-index:2147483647;');
@@ -919,8 +931,8 @@
         const free = mine && L.freeUntil > now;
         // keep media quiet while blocked
         if (mine && !free) {
-          let allowed = false, waiting = false;
-          if (L.allowYt && hostMatch('youtube.com')) {
+          let allowed = linkedOk(L), waiting = false;
+          if (!allowed && L.allowYt && hostMatch('youtube.com')) {
             if (location.href !== seenHref) { seenHref = location.href; hrefAt = now; }
             const al = new Set(L.allow || []), vid = new URLSearchParams(location.search).get('v') || ((/^\/(?:shorts|live)\/([\w-]{11})/.exec(location.pathname) || [])[1]) || '';
             const isWatch = /^\/(watch|shorts|live)/.test(location.pathname);
