@@ -1045,10 +1045,11 @@
           '<div class="gmbox"><span class="muted gmpre">mail.google.com/mail/u/' + TSA.gmailU() + '/#search/</span><input type="text" class="gmq" maxlength="200" value="' + esc(String(q || '').toLowerCase()) + '" aria-label="Gmail search"></div></div>' +
           '<div class="lbtns"><a class="ghost chatlink" data-gm-open="1" href="' + esc(TSA.gmailUrl(q)) + '" target="_blank" rel="noopener" title="Middle-click or Ctrl+click opens it in a background tab">Search Gmail ↗</a>' + (url ? '<button type="button" class="ghost" data-lk-del="' + esc(url) + '" title="Remove this link">✕</button>' : '') + '</div></div>';
       };
+      var isFav = function (em) { return !!x.favEmail && String(x.favEmail).toLowerCase() === em.toLowerCase(); };
       var emRows = TSA.emailsOf(x).map(function (em) {
         return '<div class="linkrow gmrow" data-email="' + esc(em) + '"><span class="fav" data-l="✉️">' + favImg('mail.google.com') + '</span><div class="lkmain"><div class="muted">✉️ Search Gmail for this email</div>' +
           '<div class="gmbox"><span class="muted gmpre">mail.google.com/mail/u/' + TSA.gmailU() + '/#search/</span><input type="text" class="gmq" maxlength="200" value="' + esc(em.toLowerCase()) + '" aria-label="Gmail search for ' + esc(em) + '"></div></div>' +
-          '<div class="lbtns"><a class="ghost chatlink" data-gm-open="1" href="' + esc(TSA.gmailUrl(em)) + '" target="_blank" rel="noopener" title="Middle-click or Ctrl+click opens it in a background tab">Search Gmail ↗</a><button type="button" class="ghost" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></div></div>';
+          '<div class="lbtns"><a class="ghost chatlink" data-gm-open="1" href="' + esc(TSA.gmailUrl(em)) + '" target="_blank" rel="noopener" title="Middle-click or Ctrl+click opens it in a background tab">Search Gmail ↗</a><button type="button" class="ghost favem' + (isFav(em) ? ' on' : '') + '" data-em-fav="' + esc(em) + '" title="' + (isFav(em) ? 'Starred: your main email for this creator (click to unstar)' : 'Star as the main email') + '" aria-pressed="' + isFav(em) + '">' + (isFav(em) ? '⭐' : '☆') + '</button><button type="button" class="ghost" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></div></div>';
       }).join('');
       var mails = cs.filter(function (c) { return c.kind === 'mail' && c.q != null; });
       var gmHtml = emRows + (TSA.emailsOf(x).length ? '' : gmRow(gm.q, '', '✉️ Find their email in Gmail <span class="gmacct">account /u/<input type="number" id="gmU" min="0" max="19" value="' + TSA.gmailU() + '" aria-label="Gmail account number"></span>')) +
@@ -1064,7 +1065,8 @@
           '<div class="ytmorebar"><button type="button" class="ghost detb' + (emOpen ? ' on' : '') + '" data-em-more="1" aria-expanded="' + emOpen + '" title="Emails of this creator">' + (emOpen ? '▾' : '▸') + ' ✉️ Emails' + (TSA.emailsOf(x).length ? ' · ' + TSA.emailsOf(x).length : '') + '</button>' +
           '<button type="button" class="ghost detb' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Notes about this creator">' + (ytOpen ? '▾' : '▸') + ' 📝 Notes' + (TSA.noteUnseen(x) ? ' · <b>new</b>' : '') + '</button>' +
           (TSA.videosFor(x).length ? '<button type="button" class="ghost detb' + (vidsOpen ? ' on' : '') + '" data-vids-toggle="1" aria-expanded="' + vidsOpen + '" title="Latest videos of this creator">' + (vidsOpen ? '▾' : '▸') + ' Videos' + (nv ? ' · <b>' + nv + ' new</b>' : '') + '</button>' : '') + '<span class="tbsp"></span><button type="button" class="ghost detb" data-lk-edit="1" title="Edit this creator\'s info">✏️ Edit</button>' + (x.stage && x.stage !== 'D' && !x.ni ? '<button type="button" class="ghost detb" data-lk-date="1" title="Choose the date of the next follow-up">📅 Next follow-up</button>' : '') + (x.stage ? '<button type="button" class="ghost detb" data-lk-cnt="1" title="Edit the number of messages sent / answers received">🔢 Messages</button>' : '') + '</div>' +
-          (emOpen ? '<div class="ytmore"><div class="ytemail">' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div></div>' : '') +
+          (emOpen ? '<div class="ytmore"><div class="ytemail">' + TSA.emailsOf(x).map(function (em) { return '<span class="emchip">' + esc(em) + ' <button type="button" class="emx" data-em-del="' + esc(em) + '" title="Remove this email" aria-label="Remove ' + esc(em) + '">✕</button></span>'; }).join('') + '<input id="lkEmail" type="text" maxlength="120" value="" placeholder="add an email…" aria-label="Add a creator email"></div>' +
+            '<div class="srbox"><div class="muted srhead">🔍 Saved Gmail searches</div>' + TSA.searchesOf(x).map(function (q, i) { return '<div class="srrow"><input type="text" class="srq" data-si="' + i + '" maxlength="200" value="' + esc(q) + '" placeholder="words to search in Gmail…" aria-label="Saved Gmail search"><a class="ghost chatlink" data-sr-open="' + i + '" href="' + esc(TSA.gmailUrl(q)) + '" target="_blank" rel="noopener" title="Search Gmail">Search Gmail ↗</a><button type="button" class="ghost" data-sr-del="' + i + '" title="Remove this search" aria-label="Remove this search">✕</button></div>'; }).join('') + '<button type="button" class="ghost detb" data-sr-add="1">➕ Add search</button></div></div>' : '') +
           (ytOpen ? '<div class="ytmore">' + noteRows(x) + '</div>' : '') + '<div id="linksVids"></div></div>';
       }
       var AIS = [['Claude', 'https://claude.ai/new?q=', 'claude.ai'], ['ChatGPT', 'https://chatgpt.com/?q=', 'chatgpt.com'], ['Gemini', 'https://gemini.google.com/app?q=', 'gemini.google.com'],
@@ -1159,6 +1161,9 @@
       var aib = e.target.closest('[data-ai]'); if (aib && linksFor) { /* the creator is already in the link */ } if (aib && linksFor) window.postMessage({ channel: 'timer-bridge', from: 'page', type: 'ai-pending', id: linksFor, host: aib.dataset.ai }, location.origin);   // the link still opens normally
       if (e.target.closest('[data-yt-more]')) { ytOpen = !ytOpen; paintLinks(); return; }
       if (e.target.closest('[data-em-more]')) { emOpen = !emOpen; paintLinks(); return; }
+      var sa = e.target.closest('[data-sr-add]'); if (sa && linksFor) { TSA.addSearch(linksFor); S = TSA.get(); paintLinks(); var ins = document.querySelectorAll('#linksDlg .srq'); if (ins.length) ins[ins.length - 1].focus(); return; }
+      var sd = e.target.closest('[data-sr-del]'); if (sd && linksFor) { TSA.delSearch(linksFor, +sd.dataset.srDel); S = TSA.get(); paintLinks(); return; }
+      var ef = e.target.closest('[data-em-fav]'); if (ef && linksFor) { TSA.setFavEmail(linksFor, ef.dataset.emFav); S = TSA.get(); lastLstHtml = ''; renderFollow(); paintLinks(); return; }
       var nd = e.target.closest('[data-ndel]'); if (nd && linksFor) { var nl = noteLinesRaw(); nl.splice(+nd.dataset.ndel, 1); TSA.setLeadNote(linksFor, nl.join('\n')); S = TSA.get(); lastLstHtml = ''; var lq2 = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (lq2 && !TSA.noteUnseen(lq2)) ytOpen = false; paintLinks(); return; }
       var x = TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === linksFor; })[0]; if (!x) return;
       var t = e.target.closest('button');
@@ -1205,6 +1210,14 @@
     $('linksDlg').addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-em-del]'); if (!b || !linksFor) return;
       TSA.removeLeadEmail(linksFor, b.dataset.emDel); S = TSA.get(); lastLstHtml = ''; renderFollow(); paintLinks();
+    });
+    $('linksDlg').addEventListener('input', function (e) {
+      var t = e.target; if (!t.classList || !t.classList.contains('srq') || !linksFor) return;
+      TSA.setSearch(linksFor, +t.dataset.si, t.value); var a = t.parentNode.querySelector('[data-sr-open]'); if (a) a.href = TSA.gmailUrl(t.value.trim());
+    });
+    $('linksDlg').addEventListener('keydown', function (e) {
+      var t = e.target; if (e.key !== 'Enter' || !t.classList || !t.classList.contains('srq')) return; e.preventDefault();
+      var a = t.parentNode.querySelector('[data-sr-open]'); if (a && t.value.trim()) window.open(a.href, '_blank', 'noopener');
     });
     $('lkOpenAll').addEventListener('click', function () { var l = linksOf(); l.forEach(function (c) { window.open(c.url, '_blank', 'noopener'); }); $('lkMsg').textContent = l.length > 1 ? 'If only one tab opened, allow pop-ups for this site.' : ''; });
     $('lkCopyAll').addEventListener('click', function () {

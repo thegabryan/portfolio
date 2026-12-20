@@ -794,3 +794,10 @@ dialog#lstDlg { height: min(640px, 90vh); max-height: none; overflow: hidden; }
 .lstwork.slide { animation: lwSlide .55s cubic-bezier(.22,1,.36,1); }
 @keyframes lwSlide { from { transform: translateX(120%); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lstwork.slide { animation: none; } }
+
+.linksdlg .srbox { margin-top: 8px; }
+.linksdlg .srhead { font-size: 12px; margin-bottom: 4px; }
+.linksdlg .srrow { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.linksdlg .srrow input { flex: 1; min-width: 120px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; }
+.linksdlg .srbox .detb { padding: 2px 8px; font-size: 12px; margin: 0; }
+.linksdlg .favem.on { border-color: var(--accent); }
