@@ -1110,7 +1110,9 @@
     Object.keys(map).forEach(function (v) {
       var r = map[v]; if (!/^[\w-]{11}$/.test(v) || !r || !(+r.t > 0) || S.outreach.tdl[v]) return;
       var rr = { t: +r.t, uc: /^UC[\w-]{22}$/.test(String(r.uc || '')) ? String(r.uc) : '', h: String(r.h || '').toLowerCase().slice(0, 80) };
-      if (!items.some(function (it) { return tdlMatch(it, rr); })) return;
+      var hit = items.filter(function (it) { return tdlMatch(it, rr); })[0];
+      if (!hit) { hit = items.filter(function (it) { return videosFor(it).some(function (w) { return w.id === v; }); })[0]; if (hit) rr.uc = feedIdOf(hit) || rr.uc; }   // fallback: the video is in this creator's feed
+      if (!hit) return;
       S.outreach.tdl[v] = rr; changed = true;
     });
     if (changed) save(); return changed;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Transcript Controls for Channels
 // @namespace    me
-// @version      4.9.0
+// @version      4.9.1
 // @description  YouTube export: one video (info, stats, comments, transcript) or many videos from a channel page (checkboxes, batch export, results/report popup).
 // @match        https://www.youtube.com/*
 // @match        https://www.youtube.com/shorts/*
@@ -325,14 +325,14 @@
     if (m) { try { h = decodeURIComponent(m[1]).toLowerCase(); } catch { h = m[1].toLowerCase(); } }
     return { uc, h };
   }
-  function markDl(videoId, fallbackH) {
+  function markDl(videoId, fallbackH, fallbackUC) {
     if (!/^[\w-]{11}$/.test(String(videoId || ""))) return;
     const t = Date.now(), all = dlLoad();
     all[videoId] = t;
     const keep = Object.entries(all).sort((x, y) => y[1] - x[1]).slice(0, 3000);
     try { localStorage.setItem(DL_KEY, JSON.stringify(Object.fromEntries(keep))); } catch { /* full or blocked */ }
     const r = videoId === getVideoId() ? channelRefs() : { uc: "", h: "" };
-    if (!r.h && !r.uc && fallbackH) r.h = fallbackH;
+    if (!r.h && !r.uc) { if (fallbackH) r.h = fallbackH; if (fallbackUC) r.uc = fallbackUC; }
     window.postMessage({ channel: "timer-bridge", from: "ytc", type: "dl", vid: videoId, t, uc: r.uc, h: r.h }, location.origin);
   }
 
@@ -3671,6 +3671,7 @@
       returnUrl: location.href,
       channelName: channelNameFromTitle(),
       chH: (/^\/(@[^/?#]+)/.exec(location.pathname) || [])[1] ? decodeURIComponent(/^\/(@[^/?#]+)/.exec(location.pathname)[1]).toLowerCase() : "",
+      chUC: (/\/channel\/(UC[\w-]{22})/.exec(location.pathname) || /\/channel\/(UC[\w-]{22})/.exec(document.querySelector("link[rel=canonical]")?.href || "") || [, document.querySelector("meta[itemprop=channelId]")?.content || ""])[1] || "",
       ids,
       items,
       todo: ids.filter(id => !reuse.includes(id)),
@@ -3992,7 +3993,7 @@
     }
 
     batch.results[id] = result;
-    if ((result.status === "ok" || result.status === "partial") && batch.content !== "comments") { try { markDl(id, batch.chH); } catch { /* optional */ } }
+    if ((result.status === "ok" || result.status === "partial") && batch.content !== "comments") { try { markDl(id, batch.chH, batch.chUC); } catch { /* optional */ } }
     batch.pos++;
     putBatch(batch);
 

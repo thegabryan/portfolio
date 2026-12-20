@@ -577,7 +577,7 @@
   /* ---------- follow-ups and the 'To reach out' list ---------- */
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var linkify = function (t) { return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); };
-  var lstTab = 'due';
+  var lstTab = 'due', addOpen = false;
   var agoLbl = function (ms) { var d = Math.floor((Date.now() - new Date(ms).setHours(0, 0, 0, 0)) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
   var dayLbl = function (ms) { return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
   var leadHtml = function (f) {
@@ -726,7 +726,7 @@
       var fv = sortLst(td.filter(function (x) { return x.fav; }).concat(fl.filter(function (x) { return x.fav; }))).map(function (x) { return x.stage ? followRow(x, now) : todoRow(x); });
       html = fv.length ? fv.join('') : '<p class="muted">No favorites yet. Press ☆ on a creator to add one.</p>';
     } else if (lstTab === 'todo') {
-      html = '<form id="todoForm" class="todoform"><input id="tdName" type="text" maxlength="120" placeholder="Name"><input id="tdUrl" type="text" maxlength="300" placeholder="Channel link"><input id="tdNote" type="text" maxlength="1000" placeholder="Note (optional)"><select id="tdSrc" aria-label="Source"><option value="">Source (auto)</option>' + TSA.pipeSources().map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '</select><button class="primary" type="submit">Add</button></form>' +
+      html = '<div class="addbar"><button type="button" class="ghost detb' + (addOpen ? ' on' : '') + '" data-add-toggle="1" aria-expanded="' + addOpen + '">' + (addOpen ? '▾' : '▸') + ' ➕ Add channel by hand</button></div>' + (!addOpen ? '' : '<form id="todoForm" class="todoform"><input id="tdName" type="text" maxlength="120" placeholder="Name"><input id="tdUrl" type="text" maxlength="300" placeholder="Channel link"><input id="tdNote" type="text" maxlength="1000" placeholder="Note (optional)"><select id="tdSrc" aria-label="Source"><option value="">Source (auto)</option>' + TSA.pipeSources().map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '</select><button class="primary" type="submit">Add</button></form>') +
         (td.length ? sortLst(td).map(todoRow).join('') : '<p class="muted">Nobody on the list. The YouTube userscript adds channels here, or add one above.</p>');
     } else {
       var list = sortLst(fl.filter(function (f) { return inTab(f, lstTab); }));
@@ -850,6 +850,10 @@
     TSA.markReached(whenItem.name, whenItem.url, ts, {}); whenItem = null;
     S = TSA.get(); renderOutreach(Date.now()); renderFollow();
     if (wasLinks) $('linksDlg').close();
+  });
+  $('lstDlg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-add-toggle]'); if (!b) return;
+    addOpen = !addOpen; lastLstHtml = ''; renderFollow(); if ($('tdName')) $('tdName').focus();
   });
   $('lstDlg').addEventListener('submit', function (e) {
       if (e.target.id !== 'todoForm') return; e.preventDefault();
