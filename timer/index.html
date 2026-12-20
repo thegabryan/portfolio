@@ -763,6 +763,10 @@
       w.style.top = Math.max(8, r.top) + 'px'; w.style.left = Math.max(8, Math.min(r.right + 12, innerWidth - 282)) + 'px';
     };
     setInterval(function () { var w = $('lstWork'); if (!w || w.hidden) return; if (TSA.get().active === 'work') w.hidden = true; else placeWork(); }, 300);
+    var slideWork = function () { var w = $('lstWork'); if (!w || w.hidden) return; w.classList.remove('slide'); void w.offsetWidth; w.classList.add('slide'); };
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(slideWork, 50); });
+    window.addEventListener('focus', function () { setTimeout(slideWork, 50); });
+    new MutationObserver(slideWork).observe($('lstWork'), { attributes: true, attributeFilter: ['hidden'] });
     $('lstWork').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return; $('lstWork').hidden = true;
       if (t.hasAttribute('data-go')) { TSA.alarmStop(); TSA.switchTo('work'); S = TSA.get(); renderAll(); showNotice('Switched to Work ✓'); }
