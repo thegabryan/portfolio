@@ -133,6 +133,10 @@ details.menu .pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px
 .tagrow .hint { font-size: 12px; color: var(--muted); }
 .tagrow select.gpick { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: 2px 6px; }
 .grip { cursor: grab; color: var(--muted); margin-right: 6px; user-select: none; }
+.gmenubox { position: absolute; z-index: 60; width: 220px; max-height: 300px; overflow: auto; padding: 8px; background: var(--card); color: var(--text, inherit); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.3); }
+.gmenubox .grow { display: flex; gap: 6px; align-items: center; padding: 4px 2px; cursor: pointer; }
+.gmenubox .gnew { width: 100%; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+.gbadge.gmenu { cursor: pointer; }
 .gbadge { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 0 8px; font-size: 12px; margin-left: 8px; }
 .selbox { margin-right: 8px; }
 .message.selected { outline: 2px solid var(--accent); }
@@ -2893,6 +2897,7 @@ function normalize(raw) {
   };
   if (raw.done) n.done = true;   // greyed out (a finished to-do)
   if (typeof raw.group === 'string' && raw.group.trim()) n.group = raw.group.trim().slice(0, 40);
+  if (Array.isArray(raw.groups)) { const gs = [...new Set(raw.groups.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 40)))].slice(0, 30); if (gs.length) { n.group = gs[0]; if (gs.length > 1) n.groups = gs; } }
   const upd = Number(raw.updated);
   if (Number.isFinite(upd) && upd > 0) n.updated = upd;
   if (raw.deletedAt) n.deletedAt = Number(raw.deletedAt) || Date.now();
@@ -3090,7 +3095,7 @@ function matchEntry(e, q) {
 function collectNotes(q, src) {
   return src.filter(n => {
     if (activeTag && !tagsOf(n.text).includes(activeTag)) return false;
-    if (activeGroup && n.group !== activeGroup) return false;
+    if (activeGroup && !gl(n).includes(activeGroup)) return false;
     if (doneFilter === 'done' && !n.done) return false;
     if (doneFilter === 'todo' && n.done) return false;
     if (!q.active) return true;
@@ -3157,7 +3162,7 @@ let selecting = false;
 const selected = new Set();
 
 function syncGroups() {
-  notes.concat(trash).forEach(n => { if (n.group && !groups.some(g => g.name === n.group)) groups.push({ name: n.group, pinned: false }); });
+  notes.concat(trash).forEach(n => gl(n).forEach(x => { if (!groups.some(g => g.name === x)) groups.push({ name: x, pinned: false }); }));
 }
 function loadGroups() {
   try {
@@ -3187,12 +3192,31 @@ function ensureGroup(name) {
   saveGroups();
   return name;
 }
-const groupCount = name => notes.filter(n => n.group === name).length;
+/* a note can be in several groups: n.group is the first one (kept for everything that only knows one), n.groups the full list when there are two or more */
+const gl = n => (n.groups && n.groups.length ? n.groups : (n.group ? [n.group] : []));
+function setGroupList(n, list) {
+  list = [...new Set(list.filter(Boolean))];
+  if (list.length) { n.group = list[0]; if (list.length > 1) n.groups = list; else delete n.groups; } else { delete n.group; delete n.groups; }
+}
+const groupCount = name => notes.filter(n => gl(n).includes(name)).length;
+/* dropping or ticking a group ADDS the note to it; the note stays where it is and the screen does not jump */
+function addToGroup(ids, name) {
+  const set = new Set(ids); let c = 0;
+  const y = window.scrollY;
+  notes.forEach(n => { if (set.has(n.id) && !gl(n).includes(name)) { setGroupList(n, [...gl(n), name]); c++; } });
+  persist(); render(); window.scrollTo(0, y);
+  flashGroup(name); renderGroupBar();
+  toast(c ? `Added ${c} note${c === 1 ? '' : 's'} to ${name}` : 'Already in that group');
+}
+function toggleGroupOf(n, name) {
+  const cur = gl(n); setGroupList(n, cur.includes(name) ? cur.filter(x => x !== name) : [...cur, name]);
+  const y = window.scrollY; persist(); render(); window.scrollTo(0, y);
+}
 
 function setGroup(ids, name) {
   const set = new Set(ids);
   let c = 0;
-  notes.forEach(n => { if (set.has(n.id)) { if (name) n.group = name; else delete n.group; c++; } });
+  notes.forEach(n => { if (set.has(n.id)) { setGroupList(n, name ? [name] : []); c++; } });
   persist();
   render();
   toast(c ? (name ? `Moved ${c} note${c === 1 ? '' : 's'} to ${name}` : `Removed ${c} note${c === 1 ? '' : 's'} from their group`) : 'Nothing to move');
@@ -3210,7 +3234,7 @@ function renderGroupBar() {
     c.setAttribute('aria-pressed', g.name === activeGroup);
     c.append((g.pinned ? '📌 ' : '📁 ') + g.name);
     c.appendChild(el('small', null, String(groupCount(g.name))));
-    c.title = 'Show only this group. Drag a note\'s ⠿ here to move it in.';
+    c.title = 'Show only this group. Drag a note\'s ⠿ here to add it (it stays where it is).';
     if (groupFlash && groupFlash.name === g.name && Date.now() < groupFlash.until) c.classList.add('gflash');
     c.addEventListener('click', () => { activeGroup = activeGroup === g.name ? null : g.name; visibleLimit = PAGE_SIZE; render(); });
     c.addEventListener('dragover', e => { e.preventDefault(); c.classList.add('drop'); });
@@ -3219,7 +3243,7 @@ function renderGroupBar() {
       e.preventDefault(); c.classList.remove('drop');
       const id = (e.dataTransfer.getData('text/plain') || '').replace(/^note:/, '');
       if (!id) return;
-      setGroup(selecting && selected.has(id) ? [...selected] : [id], g.name);
+      addToGroup(selecting && selected.has(id) ? [...selected] : [id], g.name);
     });
     box.appendChild(c);
   });
@@ -3284,16 +3308,16 @@ function openGroupDlg() {
         const nn = inp.value.trim().slice(0, 40);
         if (!nn || groups.some(o => o !== g && o.name.toLowerCase() === nn.toLowerCase())) { inp.value = g.name; toast('That name is empty or already used'); return; }
         const old = g.name; g.name = nn;
-        notes.concat(trash).forEach(n => { if (n.group === old) n.group = nn; });
+        notes.concat(trash).forEach(n => { if (gl(n).includes(old)) setGroupList(n, gl(n).map(x => x === old ? nn : x)); });
         if (activeGroup === old) activeGroup = nn;
         persist(); saveGroups(); draw(); render();
       });
       const cnt = el('span', 'muted', `${groupCount(g.name)} notes`);
       const del = el('button', 'btn danger', 'Delete'); del.title = 'Deletes the group, not the notes';
       del.addEventListener('click', () => {
-        const hit = notes.concat(trash).filter(n => n.group === g.name), at = groups.indexOf(g), name = g.name;
-        hit.forEach(n => delete n.group); groups.splice(at, 1); persist(); saveGroups(); draw(); render();
-        toast(`Group ${name} deleted`, 'Undo', () => { groups.splice(Math.min(at, groups.length), 0, g); hit.forEach(n => { n.group = name; }); persist(); saveGroups(); render(); });
+        const hit = notes.concat(trash).filter(n => gl(n).includes(g.name)), at = groups.indexOf(g), name = g.name, was = new Map(hit.map(n => [n, gl(n).slice()]));
+        hit.forEach(n => setGroupList(n, gl(n).filter(x => x !== name))); groups.splice(at, 1); persist(); saveGroups(); draw(); render();
+        toast(`Group ${name} deleted`, 'Undo', () => { groups.splice(Math.min(at, groups.length), 0, g); hit.forEach(n => setGroupList(n, was.get(n))); persist(); saveGroups(); render(); });
       });
       row.append(pin, typ, inp, cnt, del); body.appendChild(row);
     });
@@ -3745,6 +3769,48 @@ function metaText(n) {
   return s;
 }
 
+/* while a note is dragged: the page keeps scrolling up or down near the top/bottom edge (faster the closer), and at full speed while the pointer is outside the window */
+const dragScroll = (() => {
+  let on = false, dir = 0, speed = 0, raf = 0;
+  const loop = () => { if (!on) return; if (dir) window.scrollBy(0, dir * speed); raf = requestAnimationFrame(loop); };
+  const over = e => {
+    if (!on) return;
+    const Z = Math.max(90, window.innerHeight * 0.18), y = e.clientY;
+    if (y < Z) { dir = -1; speed = 6 + (1 - Math.max(0, y) / Z) * 34; }
+    else if (y > window.innerHeight - Z) { dir = 1; speed = 6 + (1 - Math.max(0, window.innerHeight - y) / Z) * 34; }
+    else { dir = 0; }
+  };
+  const leave = e => { if (!on || e.relatedTarget) return; dir = e.clientY < window.innerHeight / 2 ? -1 : 1; speed = 40; };   // left the window: keep going that way
+  return {
+    start() { if (on) return; on = true; dir = 0; document.addEventListener('dragover', over); document.addEventListener('dragleave', leave); document.addEventListener('drop', dragScroll.stop); document.addEventListener('dragend', dragScroll.stop); raf = requestAnimationFrame(loop); },
+    stop() { on = false; dir = 0; cancelAnimationFrame(raf); document.removeEventListener('dragover', over); document.removeEventListener('dragleave', leave); document.removeEventListener('drop', dragScroll.stop); document.removeEventListener('dragend', dragScroll.stop); }
+  };
+})();
+/* the 📁 button on a note: a small list of groups with ticks */
+let gMenu = null;
+function closeGroupMenu() { if (gMenu) { gMenu.remove(); gMenu = null; } }
+function openGroupMenu(btn, n) {
+  closeGroupMenu();
+  const m = el('div', 'gmenubox'); gMenu = m;
+  const draw = () => {
+    m.textContent = '';
+    if (!groups.length) m.appendChild(el('div', 'muted', 'No groups yet. Make one below.'));
+    groups.forEach(g => {
+      const lab = el('label', 'grow'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = gl(n).includes(g.name);
+      cb.addEventListener('change', () => { toggleGroupOf(n, g.name); const mm = gMenu; const r = btn.isConnected ? btn : null; if (mm) { /* the card was redrawn: keep the menu open on the new button */ const nb = document.querySelector(`.message[data-id="${n.id}"] .gmenu`); if (nb) { const rc = nb.getBoundingClientRect(); mm.style.top = (rc.bottom + window.scrollY + 4) + 'px'; mm.style.left = (rc.left + window.scrollX) + 'px'; btn = nb; } draw(); } });
+      lab.append(cb, ' ' + (g.pinned ? '📌 ' : '📁 ') + g.name); m.appendChild(lab);
+    });
+    const add = el('input', 'gnew'); add.placeholder = '＋ New group, press Enter'; add.maxLength = 40;
+    add.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const nm = add.value.trim().slice(0, 40); if (!nm) return; ensureGroup(nm); toggleGroupOf(n, groups.find(g => g.name.toLowerCase() === nm.toLowerCase()).name); renderGroupBar(); draw(); });
+    m.appendChild(add);
+  };
+  draw();
+  const rc = btn.getBoundingClientRect();
+  m.style.top = (rc.bottom + window.scrollY + 4) + 'px'; m.style.left = Math.max(8, Math.min(rc.left + window.scrollX, document.documentElement.clientWidth - 230)) + 'px';
+  document.body.appendChild(m);
+  setTimeout(() => document.addEventListener('click', function off(e) { if (gMenu && !gMenu.contains(e.target)) { closeGroupMenu(); document.removeEventListener('click', off); } else if (!gMenu) document.removeEventListener('click', off); }), 0);
+}
+
 function makeCard(n, opts) {
   const card = el('article', 'message' + (n.pinned && view !== 'trash' ? ' pinned' : '') + (n.done && view !== 'trash' ? ' done' : '') + (view !== 'trash' && isTodoGroup(n.group) ? (n.done ? ' tg-done' : ' tg-open') : ''));
   card.dataset.id = n.id;
@@ -3757,15 +3823,21 @@ function makeCard(n, opts) {
       meta.appendChild(sb);
     }
     const grip = el('span', 'grip', '⠿'); grip.draggable = true; grip.title = 'Drag onto a group in the bar to move this note';
-    grip.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'note:' + n.id); e.dataTransfer.effectAllowed = 'move'; });
+    grip.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'note:' + n.id); e.dataTransfer.effectAllowed = 'copyMove'; dragScroll.start(); });
+    grip.addEventListener('dragend', () => dragScroll.stop());
     meta.appendChild(grip);
-    if (n.pinned && activeGroup && n.group !== activeGroup) meta.appendChild(el('span', 'pinfrom', '📌 ' + (n.group ? 'from group: ' + n.group : 'no group')));   // pinned notes show in every group: say where it really is
+    if (n.pinned && activeGroup && !gl(n).includes(activeGroup)) meta.appendChild(el('span', 'pinfrom', '📌 ' + (n.group ? 'from group: ' + gl(n).join(', ') : 'no group')));   // pinned notes show in every group: say where it really is
   }
   meta.appendChild(el('span', 'mtext', metaText(n)));
-  if (n.group && view !== 'trash') {
-    const gb = el('button', 'gbadge', '📁 ' + n.group); gb.title = 'Show this group';
-    gb.addEventListener('click', e => { e.stopPropagation(); activeGroup = n.group; visibleLimit = PAGE_SIZE; render(); });
+  if (view !== 'trash') gl(n).forEach(gn => {
+    const gb = el('button', 'gbadge', '📁 ' + gn); gb.title = 'Show this group';
+    gb.addEventListener('click', e => { e.stopPropagation(); activeGroup = gn; visibleLimit = PAGE_SIZE; render(); });
     meta.appendChild(gb);
+  });
+  if (view !== 'trash') {
+    const gm = el('button', 'gbadge gmenu', gl(n).length ? '＋📁' : '📁 Group'); gm.title = 'Add this note to groups (tick as many as you like)'; gm.type = 'button';
+    gm.addEventListener('click', e => { e.stopPropagation(); openGroupMenu(gm, n); });
+    meta.appendChild(gm);
   }
   card.appendChild(meta);
 
