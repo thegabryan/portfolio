@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.28
+// @version      2.29
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -691,7 +691,7 @@
     const stateKey = 'focus-timer-capsule:aistate';   // this tab: '' (new) -> 'linked' -> 'undone'
     const stateGet = () => { try { return sessionStorage.getItem(stateKey) || ''; } catch { return ''; } };
     const stateSet = v => { try { sessionStorage.setItem(stateKey, v); } catch { /* ignore */ } };
-    let aiPill = null, aiPillKind = '';
+    let aiPill = null, aiPillKind = '', aiWaitSince = 0;
     const aiPillOff = () => { if (aiPill) { aiPill.remove(); aiPill = null; aiPillKind = ''; } };
     const aiBadge = (kind, ch, text, btnText, onClick, ms) => {   // small top-right badge: the pill ("Add to") or the toast ("Linked · Undo")
       aiPillOff();
@@ -710,6 +710,15 @@
       const p = get(K.aip, null);
       const re = AI_CHAT[location.hostname];
       if (!p || !p.id || Date.now() - (p.ts || 0) > 6 * 60 * 60 * 1000) { if (p) set(K.aip, null); aiPillOff(); return; }
+      if (re && location.hostname === p.host && claimOf() === p.id && !re.test(location.pathname) && stateGet() === '') {
+        // opened from the AI button but the address never became a chat address that we recognise: after a few seconds the pill lets you link this page by hand
+        if (!aiWaitSince) aiWaitSince = Date.now();
+        if (Date.now() - aiWaitSince > 12000 && aiPillKind !== 'pill') {
+          const ch0 = channels().find(c => c.id === p.id) || { id: p.id, name: 'this creator' }, nm0 = String(ch0.name || 'this creator').slice(0, 28);
+          aiBadge('pill', ch0, 'Not linked yet', '➕ Add to ' + nm0, () => { queueChat('add', ch0); stateSet('linked'); aiPillOff(); aiBadge('toast', ch0, '✓ Linked to ' + nm0, 'Undo', () => { queueChat('remove', ch0); stateSet('undone'); aiPillOff(); }, 7000); }, 0);
+        }
+        return;
+      }
       if (!re || location.hostname !== p.host || !re.test(location.pathname) || claimOf() !== p.id) { if (aiPillKind === 'pill') aiPillOff(); return; }   // not a chat yet / not the tab opened from the AI button
       const ch = channels().find(c => c.id === p.id) || { id: p.id, name: 'this creator' };
       const nm = String(ch.name || 'this creator').slice(0, 28), st = stateGet();
@@ -767,7 +776,8 @@
     const buildChats = () => {
       const lk = linkedTo(), list = channels(), f = chatFilter.trim().toLowerCase();
       const tabs = [['todo', 'To reach out', c => c.kind === 'todo'], ['follow', 'Follow-ups', c => c.kind === 'follow' && c.status === 'active'], ['done', 'Finished', c => c.kind === 'follow' && c.status !== 'active']];
-      if (!chatTab) chatTab = (lk[0] && (tabs.find(t => t[2](lk[0])) || [])[0]) || 'todo';
+      const fromId = claimOf(), fromCh = list.find(c => c.id === fromId);   // the channel this tab was opened from comes first
+      if (!chatTab) chatTab = ((fromCh || lk[0]) && (tabs.find(t => t[2](fromCh || lk[0])) || [])[0]) || 'todo';
       const cur = tabs.find(t => t[0] === chatTab) || tabs[0];
       const srcList = Array.isArray(get(K.srcs, [])) ? get(K.srcs, []) : [], lastSrc = get(K.lastsrc, '');
       if (addOpen && !draft) draft = { name: pageTitle().slice(0, 120), url: pageUrl().slice(0, 300), src: srcList.includes(lastSrc) ? lastSrc : (srcList[0] || ''), newSrc: '' };
@@ -782,12 +792,13 @@
       else {
         h += '<div class="tabs">' + tabs.map(t => `<button data-tab="${t[0]}"${t[0] === cur[0] ? ' class="sel"' : ''}>${t[1]} (${list.filter(t[2]).length})</button>`).join('') + '</div>';
         h += '<input type="text" placeholder="Search channel…" data-q><div class="clist">';
-        const g = f ? list.filter(c => (c.name + ' ' + (c.url || '')).toLowerCase().includes(f)) : list.filter(cur[2]);   // typing searches every channel, not only this tab
+        const g = f ? list.filter(c => (c.name + ' ' + (c.url || '')).toLowerCase().includes(f)) : list.filter(cur[2]);
+        if (fromCh) { const i = g.indexOf(fromCh); if (i > 0) g.unshift(g.splice(i, 1)[0]); }   // typing searches every channel, not only this tab
         h += f ? `<div class="small">Searching all ${list.length} channels</div>` : '';
         h += g.length ? g.map(c => {
           const on = lk.some(x => x.id === c.id), url = safeUrl(c.url), pic = /^https:\/\//i.test(c.pic || '') ? c.pic : '';
           return `<div class="crow"><span class="av">${esc((c.name || '?').trim().charAt(0).toUpperCase())}${pic ? `<img src="${esc(pic)}" referrerpolicy="no-referrer" alt="">` : ''}</span>` +
-            `<div class="cm"><div class="nm">${esc(c.name)}${f ? ` <span class="small">· ${c.kind === 'todo' ? 'To reach out' : c.status === 'active' ? 'Follow-ups' : 'Finished'}</span>` : ''}</div>${url ? `<a class="lk" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(url.replace(/^https?:\/\/(www\.)?/i, ''))}</a>` : ''}` +
+            `<div class="cm"><div class="nm">${esc(c.name)}${c.id === fromId ? ' <span class="small">· ↩ you came from here</span>' : ''}${f ? ` <span class="small">· ${c.kind === 'todo' ? 'To reach out' : c.status === 'active' ? 'Follow-ups' : 'Finished'}</span>` : ''}</div>${url ? `<a class="lk" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(url.replace(/^https?:\/\/(www\.)?/i, ''))}</a>` : ''}` +
             `${c.note ? `<div class="nt">${esc(c.note)}</div>` : ''}</div>` +
             `<div class="cb">` +
             (on ? `<button class="on" data-unlink="${esc(c.id)}" title="Click to remove from the file">Added ✓ · Remove</button>` : `<button class="go" data-link="${esc(c.id)}">Add this page to the list</button>`) +
