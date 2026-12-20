@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.17
+// @version      2.18
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -52,7 +52,7 @@
   // --------------------------------------------------------------------
 
   const P = 'youtube-outreach-popup:';
-  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', gone: P + 'gone:v1', names: P + 'names:v1', tdl: P + 'tdl:v1', open: P + 'open:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1' };
+  const K = { ypos: P + 'pos:v1', pics: P + 'pics:v1', last: P + 'last:v1', subs: P + 'subs:v1', gone: P + 'gone:v1', names: P + 'names:v1', tdl: P + 'tdl:v1', open: P + 'open:v1', queue: P + 'queue:v1', known: P + 'known:v1', snooze: P + 'snooze:v1', chosen: P + 'chosen:v1', linkq: P + 'linkq:v1', aboutSeen: P + 'about-seen:v1', vids: P + 'videos:v1', noteq: P + 'noteq:v1', status: P + 'status:v1', mailq: P + 'mailq:v1', sig: P + 'sig:v1', lset: P + 'lset:v1', delq: P + 'delq:v1', alias: P + 'alias:v1', eset: P + 'eset:v1', marks: P + 'marks:v1' };
   const get = (key, fallback) => { try { const v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch { return fallback; } };
   const set = (key, value) => { try { GM_setValue(key, value); } catch { /* ignore */ } };
   const readList = key => { const v = get(key, []); return Array.isArray(v) ? v : []; };
@@ -111,6 +111,10 @@
       const ls = {}, nu = u => String(u || '').split('#')[0].replace(/\/+$/, '');
       [...(o.todo || []), ...(o.follow || [])].forEach(x => { for (const k of channelKeys(`${x.url} ${x.name}`)) ls[k] = [...new Set([...(ls[k] || []), ...(x.chats || []).map(c => nu(c.url))])]; });
       if (JSON.stringify(ls) !== JSON.stringify(get(K.lset, {}))) set(K.lset, ls);
+      // the emails saved for each creator (so the ✉️ buttons and the captcha note on YouTube can say "already have it")
+      const es = {};
+      [...(o.todo || []), ...(o.follow || [])].forEach(x => { const em = String(x.email || '').split(/[,;\s]+/).map(e => e.trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)); if (em.length) for (const k of channelKeys(`${x.url} ${x.name}`)) es[k] = [...new Set([...(es[k] || []), ...em])]; });
+      if (JSON.stringify(es) !== JSON.stringify(get(K.eset, {}))) set(K.eset, es);
     };
 
     const lastPost = {};
@@ -628,16 +632,56 @@
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'yop-mail'; b.dataset.email = email; b.title = `Set ${email} as this creator's email on your timer site`;
       b.setAttribute('style', 'all:unset;cursor:pointer;margin:0 4px;padding:1px 7px;border-radius:10px;background:#2f6df6;color:#fff;font:600 11px Roboto,Arial,sans-serif;vertical-align:middle;');
-      b.textContent = '✉️ + Info';
+      b.dataset.keys = JSON.stringify(keys);
       b.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
+        if (mailOn(keys, email)) { toast('Already saved in this creator\'s emails ✓'); return; }
         const q = readList(K.mailq); q.push({ qid: `m-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, email, ts: Date.now() }); set(K.mailq, q);
-        b.textContent = '✓ Sent to Info'; b.style.background = '#1d6b35';
+        markSet('m', keys, email.toLowerCase(), true); paintMailBtn(b);
       });
+      paintMailBtn(b);
       return b;
     }
+    // is this email already one of the creator's emails on the timer site (or sent and waiting)?
+    function mailsOf(keys) {
+      const es = readMap(K.eset), set1 = new Set();
+      for (const k of keys) for (const e of es[k] || []) set1.add(e);
+      for (const q of readList(K.mailq)) if (q && (q.keys || []).some(k => keys.includes(k)) && q.email) set1.add(String(q.email).toLowerCase());
+      const m = readMap(K.marks); for (const [id, r] of Object.entries(m)) { const p = id.split('|'); if (p[1] === 'm' && r.on && keys.includes(p[0])) set1.add(p.slice(2).join('|')); }
+      return [...set1];
+    }
+    function mailOn(keys, email) {
+      const em = String(email).toLowerCase(), es = readMap(K.eset);
+      const inSet = keys.some(k => (es[k] || []).includes(em));
+      const pending = readList(K.mailq).some(q => q && (q.keys || []).some(k => keys.includes(k)) && String(q.email).toLowerCase() === em);
+      return pending ? true : markResolve('m', keys, em, inSet, false);
+    }
+    function paintMailBtn(b) {
+      let keys; try { keys = JSON.parse(b.dataset.keys || '[]'); } catch { keys = []; }
+      const on = keys.length && mailOn(keys, b.dataset.email);
+      b.textContent = on ? '✓ In Info' : '✉️ + Info';
+      b.style.background = on ? '#1d6b35' : '#2f6df6';
+      b.title = on ? 'Already saved as one of this creator\'s emails on your timer site' : `Set ${b.dataset.email} as this creator's email on your timer site`;
+    }
+    // next to the "View email address" (captcha) button: do you already have an email for this creator?
+    function scanCaptchaNote() {
+      const keys = mailKeys(), box = emailBox();
+      for (const n of document.querySelectorAll('span.yop-mstate')) if (!keys || !box || n.previousSibling !== box) n.remove();
+      if (!keys || !box) return;
+      const list = mailsOf(keys), txt = list.length ? '✓ you already have an email: ' + list[0] + (list.length > 1 ? ' +' + (list.length - 1) : '') : '✗ no email saved yet';
+      let n = box.nextSibling && box.nextSibling.classList && box.nextSibling.classList.contains('yop-mstate') ? box.nextSibling : null;
+      if (!n) {
+        n = document.createElement('span'); n.className = 'yop-mstate';
+        n.setAttribute('style', 'margin:0 8px;padding:2px 8px;border-radius:10px;font:600 12px Roboto,Arial,sans-serif;vertical-align:middle;color:#fff;');
+        if (!box.parentNode) return; box.parentNode.insertBefore(n, box.nextSibling);
+      }
+      if (n.textContent !== txt) n.textContent = txt;
+      n.style.background = list.length ? '#1d6b35' : '#b3261e';
+    }
     function scanEmails() {
-      const keys = mailKeys(); if (!keys) return;
+      const keys = mailKeys(); if (!keys) { for (const n of document.querySelectorAll('span.yop-mstate')) n.remove(); return; }
+      for (const b of document.querySelectorAll('button.yop-mail')) paintMailBtn(b);
+      scanCaptchaNote();
       for (const a of document.querySelectorAll('a[href^="mailto:"]')) {
         const em = decodeURIComponent(a.getAttribute('href').slice(7).split('?')[0]).trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) continue;
@@ -651,12 +695,34 @@
     const LINK_SCOPE = 'ytd-channel-about-metadata-renderer, ytd-about-channel-renderer, yt-about-channel-view-model, ytd-engagement-panel-section-list-renderer, #links-section, #link-list-container, yt-channel-external-link-view-model, #page-header, yt-attributed-string, #description, #description-container, #description-inner, yt-description-preview-view-model, ytd-text-inline-expander, ytd-channel-header-renderer, ytd-c4-tabbed-header-renderer';
     const normU = u => String(u || '').split('#')[0].replace(/\/+$/, '');
     const lover = {};   // what you just clicked, shown at once while the timer site catches up
+    // what you clicked is remembered on this browser (per creator), so the buttons keep their colour when the popup is closed and opened again.
+    // The timer site stays the boss: once it has shown the item and later no longer has it, the mark is dropped.
+    const markIds = (kind, keys, val) => keys.map(k => `${k}|${kind}|${val}`);
+    function markSet(kind, keys, val, on) {
+      const m = readMap(K.marks), t = Date.now();
+      for (const id of markIds(kind, keys, val)) m[id] = { on, t, seen: false };
+      const all = Object.entries(m); if (all.length > 3000) { all.sort((a, b) => b[1].t - a[1].t); set(K.marks, Object.fromEntries(all.slice(0, 2000))); } else set(K.marks, m);
+    }
+    function markResolve(kind, keys, val, inSet, pending) {
+      const m = readMap(K.marks), ids = markIds(kind, keys, val), id = ids.find(i => m[i]);
+      if (!id) return inSet;
+      const r = m[id];
+      if (pending) return inSet;
+      if (r.on) {
+        if (inSet) { if (!r.seen) { for (const i of ids) if (m[i]) m[i].seen = true; set(K.marks, m); } return true; }
+        if (r.seen) { for (const i of ids) delete m[i]; set(K.marks, m); return false; }   // the timer site had it and removed it
+        return true;
+      }
+      if (inSet && Date.now() - r.t > 120000) { for (const i of ids) delete m[i]; set(K.marks, m); return true; }
+      return inSet ? false : (Date.now() - r.t > 120000 ? (delete m[id], set(K.marks, m), false) : false);
+    }
     function linkOn(keys, url) {
       const n = normU(url), o = lover[n];
       if (o && Date.now() - o.t < 30000) return o.v;
-      let on = keys.some(k => (readMap(K.lset)[k] || []).includes(n));
-      for (const q of readList(K.linkq)) if (q && (q.keys || []).some(k => keys.includes(k))) for (const l of q.links || []) if (normU(l.url) === n) on = !q.del;
-      return on;
+      const inSet = keys.some(k => (readMap(K.lset)[k] || []).includes(n));
+      let on = inSet, pending = false;
+      for (const q of readList(K.linkq)) if (q && (q.keys || []).some(k => keys.includes(k))) for (const l of q.links || []) if (normU(l.url) === n) { on = !q.del; pending = true; }
+      return pending ? on : markResolve('l', keys, n, inSet, false);
     }
     function paintLinkBtn(b) {
       const on = linkOn(JSON.parse(b.dataset.keys), b.dataset.url);
@@ -671,7 +737,7 @@
       b.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
         const want = !linkOn(keys, url);
-        lover[normU(url)] = { v: want, t: Date.now() };
+        lover[normU(url)] = { v: want, t: Date.now() }; markSet('l', keys, normU(url), want);
         const q = readList(K.linkq); q.push({ qid: `l-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, keys, links: [{ url, title }], del: !want }); set(K.linkq, q);
         paintLinkBtn(b);
       });
@@ -725,7 +791,7 @@
     // an inline button right after every email / link / social handle that is only typed as text (the text is split there, nothing else is changed)
     function scanTextHits(keys) {
       const root = document.body; if (!root) return;
-      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (/[@]|https?:\/\/|www\./i.test(n.nodeValue) && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT|NOSCRIPT)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('a, button, [contenteditable], #yop-sig')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (/[@]|https?:\/\/|www\./i.test(n.nodeValue) && n.parentNode && !/^(SCRIPT|STYLE|TEXTAREA|INPUT|NOSCRIPT)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('a, button, [contenteditable], #yop-sig, .yop-mstate')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
       const nodes = []; let n; while ((n = w.nextNode()) && nodes.length < 60) nodes.push(n);
       for (const node of nodes) {
         const v = node.nodeValue, hits = [];
