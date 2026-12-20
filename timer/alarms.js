@@ -189,7 +189,7 @@
     var tbox = null;
     var esc2 = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     function showToast(g) {
-      if (!tbox) { tbox = document.createElement('div'); tbox.id = 'vidToasts'; tbox.setAttribute('aria-live', 'polite'); document.body.appendChild(tbox); }
+      if (!tbox) { tbox = document.createElement('div'); tbox.id = 'vidToasts'; tbox.setAttribute('aria-live', 'polite'); document.body.appendChild(tbox); new MutationObserver(function () { saveToasts(); }).observe(tbox, { childList: true }); }
       var v0 = g.videos[0], el = document.createElement('div'); el.className = 'vtoast' + (g.fav ? ' fav' : '');
       el.innerHTML = '<button type="button" class="vx" aria-label="Close" title="Close (keeps it marked as new)">×</button>' +
         '<a class="vtimg" href="https://www.youtube.com/watch?v=' + v0.id + '" target="_blank" rel="noopener" data-open="1"><img src="https://i.ytimg.com/vi/' + v0.id + '/mqdefault.jpg" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></a>' +
@@ -211,7 +211,25 @@
           else location.href = 'index.html?links=' + encodeURIComponent(g.key) + '&vids=1';
         }
       });
-      tbox.appendChild(el);
+      el._g = { id: g.id, fav: !!g.fav, name: g.name, key: g.key, videos: g.videos.slice(0, 6).map(function (v) { return { id: v.id, title: v.title || '' }; }) };
+      tbox.appendChild(el); saveToasts();
+    }
+    /* the cards on screen survive a reload: the list is kept in this browser and shown again until you close each one (or its videos are no longer new) */
+    var TOAST_KEY = 'tsa2_vtoasts';
+    function saveToasts() {
+      try { localStorage.setItem(TOAST_KEY, JSON.stringify([].slice.call((tbox && tbox.children) || []).map(function (e) { return e._g; }).filter(Boolean))); } catch (e) { /* storage blocked */ }
+    }
+    function restoreToasts() {
+      var list = []; try { list = JSON.parse(localStorage.getItem(TOAST_KEY) || '[]'); } catch (e) { list = []; }
+      if (!Array.isArray(list) || !list.length || !window.TSA) return;
+      var item = function (id) { return TSA.todoList().concat(TSA.followList()).filter(function (y) { return y.id === id; })[0]; };
+      list.slice(0, 8).forEach(function (g) {
+        var it = g && item(g.id); if (!it) return;
+        var live = {}; TSA.newVideos(it).forEach(function (v) { live[v.id] = 1; });
+        var vs = (g.videos || []).filter(function (v) { return live[v.id]; }); if (!vs.length) return;
+        showToast({ id: g.id, fav: g.fav, name: g.name, key: g.key, videos: vs });
+      });
+      saveToasts();
     }
     function checkToasts() {
       if (!window.TSA || !TSA.videoToasts) return;
@@ -228,7 +246,7 @@
     window.addEventListener('tsa-lists-changed', paint); window.addEventListener('tsa-ask-changed', paint);
     window.addEventListener('tsa-videos-changed', function () { paint(); checkToasts(); });
     window.addEventListener('storage', function (e) { if (e.key === 'tsa2_data') setTimeout(checkToasts, 300); });
-    setInterval(function () { paint(); checkToasts(); }, 3000); paint(); setTimeout(checkToasts, 1500);
+    setInterval(function () { paint(); checkToasts(); }, 3000); paint(); restoreToasts(); setTimeout(checkToasts, 1500);
   }
 
   /* the header's left group (title, date, buttons, chips) wraps inside its own box; the page buttons stay on the right */

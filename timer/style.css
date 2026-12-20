@@ -808,3 +808,9 @@ a.av:hover { outline: 2px solid #3ea6ff; }
 .lstdlg a.opench:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .lstdlg a.lnm { color: inherit; text-decoration: none; }
 .lstdlg a.lnm:hover { text-decoration: underline; }
+
+/* the whole left block of a row (picture to the end of the link) opens the channel; it turns grey on hover */
+.lstdlg .lmain { position: relative; border-radius: 10px; }
+.lstdlg a.lnm::after { content: ""; position: absolute; inset: -4px -6px; z-index: 1; border-radius: 10px; }
+.lstdlg .lmain:has(a.lnm):hover { background: rgba(128,128,128,.22); }
+.lstdlg .lmain a:not(.lnm), .lstdlg .lmain button, .lstdlg .lmain .bd, .lstdlg .lmain .subs { position: relative; z-index: 2; }

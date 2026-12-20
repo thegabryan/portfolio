@@ -764,9 +764,9 @@
     };
     setInterval(function () { var w = $('lstWork'); if (!w || w.hidden) return; if (TSA.get().active === 'work') w.hidden = true; else placeWork(); }, 300);
     var slideWork = function () { var w = $('lstWork'); if (!w || w.hidden) return; w.classList.remove('slide'); void w.offsetWidth; w.classList.add('slide'); };
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(slideWork, 50); });
-    window.addEventListener('focus', function () { setTimeout(slideWork, 50); });
-    new MutationObserver(slideWork).observe($('lstWork'), { attributes: true, attributeFilter: ['hidden'] });
+    var slideT = 0, slideSoon = function () { clearTimeout(slideT); slideT = setTimeout(slideWork, 60); };   // only when you come back to this tab or window
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') slideSoon(); });
+    window.addEventListener('focus', slideSoon);
     $('lstWork').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return; $('lstWork').hidden = true;
       if (t.hasAttribute('data-go')) { TSA.alarmStop(); TSA.switchTo('work'); S = TSA.get(); renderAll(); showNotice('Switched to Work ✓'); }
