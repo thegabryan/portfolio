@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.18
+// @version      2.19
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -663,6 +663,19 @@
       b.style.background = on ? '#1d6b35' : '#2f6df6';
       b.title = on ? 'Already saved as one of this creator\'s emails on your timer site' : `Set ${b.dataset.email} as this creator's email on your timer site`;
     }
+    // when the captcha is solved (its answer token appears in the page), press the Submit button for you.
+    // Nothing is sent anywhere by this script: it only clicks YouTube's own "Submit".
+    let lastCaptchaTok = '';
+    function scanCaptchaSubmit() {
+      const ta = document.querySelector('#recaptcha textarea[name="g-recaptcha-response"], textarea#g-recaptcha-response, ytd-about-channel-renderer textarea[name="g-recaptcha-response"]');
+      const tok = ta && ta.value ? ta.value : '';
+      if (!tok) { lastCaptchaTok = ''; return; }
+      if (tok === lastCaptchaTok) return;
+      const btn = document.querySelector('#submit-btn');
+      if (!btn || !btn.getClientRects().length || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
+      lastCaptchaTok = tok;
+      setTimeout(() => { if (document.contains(btn)) { btn.click(); toast('Captcha done: Submit pressed ✓'); } }, 350);
+    }
     // next to the "View email address" (captcha) button: do you already have an email for this creator?
     function scanCaptchaNote() {
       const keys = mailKeys(), box = emailBox();
@@ -1039,7 +1052,7 @@
     window.addEventListener('yt-navigate-finish', schedule);
     window.addEventListener('popstate', schedule);
     // safety net: if no navigation event fires, a change of address is noticed within a second
-    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); scanLinks(); tickSig(); try { localStorage.setItem('yop:known', JSON.stringify(knownList())); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
+    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); scanCaptchaSubmit(); scanLinks(); tickSig(); try { localStorage.setItem('yop:known', JSON.stringify(knownList())); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
     if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Ask about this channel now', () => {
       const ch = readChannel();
       if (!ch) { alert('Open a channel page first (youtube.com/@name).'); return; }
