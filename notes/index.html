@@ -3853,9 +3853,14 @@ function makeCard(n, opts) {
   if (selected.has(n.id)) card.classList.add('selected');
   const meta = el('div', 'meta');
   if (view !== 'trash') {
-    if (selecting) {
-      const sb = el('input', 'selbox'); sb.type = 'checkbox'; sb.checked = selected.has(n.id);
-      sb.addEventListener('change', () => { sb.checked ? selected.add(n.id) : selected.delete(n.id); card.classList.toggle('selected', sb.checked); renderBulkBar(); });
+    {   // the tick box is always on the note: ticking one starts selecting (the bar appears), unticking the last one ends it
+      const sb = el('input', 'selbox'); sb.type = 'checkbox'; sb.checked = selected.has(n.id); sb.title = 'Select this note';
+      sb.addEventListener('change', () => {
+        sb.checked ? selected.add(n.id) : selected.delete(n.id); card.classList.toggle('selected', sb.checked);
+        const was = selecting; selecting = selected.size > 0 || (was && selected.size > 0);
+        if (!selecting && was) { selected.clear(); }
+        renderGroupBar(); renderBulkBar();
+      });
       meta.appendChild(sb);
     }
     const grip = el('span', 'grip', '⠿'); grip.draggable = true; grip.title = 'Drag onto a group in the bar to move this note';

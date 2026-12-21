@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Outreach Popup
 // @namespace    local.youtube-outreach-popup
-// @version      2.19
+// @version      2.20
 // @description  On a YouTube channel page, asks whether to add the creator to your outreach list (want to reach out / already did, +1) on your Focus Timer site (gabryan.com/timer).
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -933,6 +933,22 @@
       if (definitive && (!saved || saved.mail !== mail || JSON.stringify(saved.soc) !== JSON.stringify(soc))) { const m = readMap(K.sig); m[ch.urlKey] = { mail, soc, t: Date.now() }; set(K.sig, m); }
       return { mail, soc };
     }
+    // a channel with no email does not take itself seriously: a red alert at the top of its About panel (after it has finished loading and stayed empty for 3 s)
+    let noMailSince = 0;
+    function scanNoEmailAlert() {
+      const drop = () => { noMailSince = 0; for (const n of document.querySelectorAll('div.yop-noemail')) n.remove(); };
+      const ch = readChannel(); if (!ch || !ch.urlKey) return drop();
+      const panel = document.querySelector('ytd-about-channel-renderer, yt-about-channel-view-model, ytd-channel-about-metadata-renderer');
+      if (!panel) return drop();
+      const keys = mailKeys(), saved = keys ? mailsOf(keys).length : 0;
+      if (saved || readSignals(ch).mail !== 'none') return drop();
+      if (!noMailSince) noMailSince = Date.now();
+      if (Date.now() - noMailSince < 3000 || panel.querySelector('div.yop-noemail')) return;
+      const n = document.createElement('div'); n.className = 'yop-noemail';
+      n.setAttribute('style', 'margin:0 0 12px;padding:10px 14px;border-radius:10px;background:#b3261e;color:#fff;font:700 14px Roboto,Arial,sans-serif;');
+      n.textContent = '🚫 This channel is not good: it has no email, so it does not take itself seriously. Do not outreach.';
+      panel.insertBefore(n, panel.firstChild);
+    }
     // small notes in the pill: "no email" / "no socials" in red, what was found in green, "unchecked" in grey
     function sigChips(ch) {
       const g = readSignals(ch), out = [];
@@ -1052,7 +1068,7 @@
     window.addEventListener('yt-navigate-finish', schedule);
     window.addEventListener('popstate', schedule);
     // safety net: if no navigation event fires, a change of address is noticed within a second
-    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); scanCaptchaSubmit(); scanLinks(); tickSig(); try { localStorage.setItem('yop:known', JSON.stringify(knownList())); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
+    setInterval(() => { if (location.href !== lastHref) { lastHref = location.href; schedule(); } else if (CHANNEL_PATH.test(location.pathname)) { if (!shownFor) check(); else { if (picDoneFor !== shownFor) savePic(); tickPill(); } } checkWatch(); tickWatchPill(); scanEmails(); scanCaptchaSubmit(); scanNoEmailAlert(); scanLinks(); tickSig(); try { localStorage.setItem('yop:known', JSON.stringify(knownList())); } catch { /* read by YouTube Timestamp Comments (auto-group) */ } }, 1000);
     if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Ask about this channel now', () => {
       const ch = readChannel();
       if (!ch) { alert('Open a channel page first (youtube.com/@name).'); return; }
