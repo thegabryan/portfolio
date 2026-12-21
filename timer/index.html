@@ -763,10 +763,15 @@
       w.style.top = Math.max(8, r.top) + 'px'; w.style.left = Math.max(8, Math.min(r.right + 12, innerWidth - 282)) + 'px';
     };
     setInterval(function () { var w = $('lstWork'); if (!w || w.hidden) return; if (TSA.get().active === 'work') w.hidden = true; else placeWork(); }, 300);
+    /* the prompt slides in ONLY when you come back to this site from another tab or window; the class is removed when it ends, so opening or closing popups can never replay it */
+    var awayAt = 0, slideT = 0;
     var slideWork = function () { var w = $('lstWork'); if (!w || w.hidden) return; w.classList.remove('slide'); void w.offsetWidth; w.classList.add('slide'); };
-    var slideT = 0, slideSoon = function () { clearTimeout(slideT); slideT = setTimeout(slideWork, 60); };   // only when you come back to this tab or window
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') slideSoon(); });
-    window.addEventListener('focus', slideSoon);
+    $('lstWork').addEventListener('animationend', function (e) { if (e.animationName === 'lwSlide') e.currentTarget.classList.remove('slide'); });
+    var leave = function () { if (!awayAt) awayAt = Date.now(); };
+    var back = function () { if (!awayAt) return; var long = Date.now() - awayAt > 1500; awayAt = 0; if (long) { clearTimeout(slideT); slideT = setTimeout(slideWork, 80); } };
+    document.addEventListener('visibilitychange', function () { document.visibilityState === 'hidden' ? leave() : back(); });
+    window.addEventListener('blur', leave);
+    window.addEventListener('focus', back);
     $('lstWork').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return; $('lstWork').hidden = true;
       if (t.hasAttribute('data-go')) { TSA.alarmStop(); TSA.switchTo('work'); S = TSA.get(); renderAll(); showNotice('Switched to Work ✓'); }
