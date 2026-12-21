@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.29
+// @version      2.30
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -676,6 +676,7 @@
       set(K.chans, list);
     };
     // a new AI chat (Claude / ChatGPT / Gemini) opened from the timer's AI button gets linked to that creator once it has its own address
+    const sameHost = (a, b) => String(a || '').replace(/^www\./, '') === String(b || '').replace(/^www\./, '');   // kimi.com / www.kimi.com, meta.ai / www.meta.ai
     const AI_CHAT = { 'claude.ai': /^\/chat\/[\w-]{8,}/, 'chatgpt.com': /^\/c\/[\w-]{8,}/, 'gemini.google.com': /^\/app\/[\w-]{8,}/,
       'venice.ai': /^\/chat\/(?!agent\/?$)[\w-]{6,}/, 'www.kimi.com': /^\/chat\/[\w-]{8,}/, 'kimi.com': /^\/chat\/[\w-]{8,}/, 'chat.deepseek.com': /^\/a\/chat\/s\/[\w-]{8,}/, 'chat.qwen.ai': /^\/c\/[\w-]{8,}/, 'www.meta.ai': /^\/prompt\/[\w-]{8,}/, 'meta.ai': /^\/prompt\/[\w-]{8,}/,
       'grok.com': /^\/c\/[\w-]{8,}/, 'manus.im': /^\/app\/[\w-]{8,}/, 'aistudio.google.com': /^\/prompts\/(?!new_chat)[\w-]{8,}/, 'www.perplexity.ai': /^\/search\/(?!new\b)[\w.-]{6,}/, 'perplexity.ai': /^\/search\/(?!new\b)[\w.-]{6,}/ };
@@ -684,7 +685,7 @@
       if (hm && AI_CHAT[location.hostname] && !AI_CHAT[location.hostname].test(location.pathname)) set(K.aip, { id: decodeURIComponent(hm[1]), host: location.hostname, ts: Date.now(), send: 1 });
       // this tab claims the pending creator (only the tab opened from the AI button shows the pill, not other chats you have open)
       const pp = get(K.aip, null), re0 = AI_CHAT[location.hostname];
-      if (pp && re0 && pp.host === location.hostname && !re0.test(location.pathname) && Date.now() - (pp.ts || 0) < 2 * 60 * 1000) sessionStorage.setItem('focus-timer-capsule:claim', pp.id);
+      if (pp && re0 && sameHost(pp.host, location.hostname) && !re0.test(location.pathname) && Date.now() - (pp.ts || 0) < 2 * 60 * 1000) sessionStorage.setItem('focus-timer-capsule:claim', pp.id);
     } catch { /* ignore */ }
     // a small "Add to <creator>" pill (top-right) on the AI tab opened from the timer's AI button, once the chat has its own address; one click links it, then it goes away
     const claimOf = () => { try { return sessionStorage.getItem('focus-timer-capsule:claim') || ''; } catch { return ''; } };
@@ -710,7 +711,7 @@
       const p = get(K.aip, null);
       const re = AI_CHAT[location.hostname];
       if (!p || !p.id || Date.now() - (p.ts || 0) > 6 * 60 * 60 * 1000) { if (p) set(K.aip, null); aiPillOff(); return; }
-      if (re && location.hostname === p.host && claimOf() === p.id && !re.test(location.pathname) && stateGet() === '') {
+      if (re && sameHost(location.hostname, p.host) && claimOf() === p.id && !re.test(location.pathname) && stateGet() === '') {
         // opened from the AI button but the address never became a chat address that we recognise: after a few seconds the pill lets you link this page by hand
         if (!aiWaitSince) aiWaitSince = Date.now();
         if (Date.now() - aiWaitSince > 12000 && aiPillKind !== 'pill') {
@@ -719,7 +720,7 @@
         }
         return;
       }
-      if (!re || location.hostname !== p.host || !re.test(location.pathname) || claimOf() !== p.id) { if (aiPillKind === 'pill') aiPillOff(); return; }   // not a chat yet / not the tab opened from the AI button
+      if (!re || !sameHost(location.hostname, p.host) || !re.test(location.pathname) || claimOf() !== p.id) { if (aiPillKind === 'pill') aiPillOff(); return; }   // not a chat yet / not the tab opened from the AI button
       const ch = channels().find(c => c.id === p.id) || { id: p.id, name: 'this creator' };
       const nm = String(ch.name || 'this creator').slice(0, 28), st = stateGet();
       if (st === '') {   // the chat has its address: link it now, and show a toast with Undo
@@ -743,7 +744,7 @@
     const AI_TEXT = 'Hi, please just say hi back.';
     let aiSending = false;
     const aiAutoSend = async () => {
-      const p = get(K.aip, null); if (aiSending || !p || !p.send || location.hostname !== p.host || !AI_BOX[location.hostname] || claimOf() !== p.id) return;
+      const p = get(K.aip, null); if (aiSending || !p || !p.send || !sameHost(location.hostname, p.host) || !AI_BOX[location.hostname] || claimOf() !== p.id) return;
       if (AI_CHAT[location.hostname].test(location.pathname)) return;   // already a chat
       if (Date.now() - (p.ts || 0) > 90 * 1000) { set(K.aip, { ...p, send: 0 }); return; }
       aiSending = true;
