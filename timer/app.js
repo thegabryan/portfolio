@@ -148,7 +148,7 @@
     if (!oc.tdl || typeof oc.tdl !== 'object' || Array.isArray(oc.tdl)) oc.tdl = {};            // transcripts taken: videoId -> {t, uc, h}
     if (!oc.subs || typeof oc.subs !== 'object' || Array.isArray(oc.subs)) oc.subs = {};          // subscriber counts, by channel key
     if (!oc.pics || typeof oc.pics !== 'object' || Array.isArray(oc.pics)) oc.pics = {};          // channel profile picture links, by channel key
-    ['todo', 'follow', 'seen'].forEach(function (k) { if (!Array.isArray(oc[k])) oc[k] = []; });   // 'To reach out' list, follow-up reminders, ids already applied from the userscript
+    ['todo', 'follow', 'seen', 'deleted'].forEach(function (k) { if (!Array.isArray(oc[k])) oc[k] = []; });   // 'To reach out' list, follow-up reminders, ids already applied from the userscript
     if (!Array.isArray(oc.sources) || !oc.sources.length) oc.sources = DEFAULT_SOURCES.slice();   // lead sources (Actively Hiring, YouTube, X ...)
     oc.todo.forEach(function (t) { if (t.source === undefined) t.source = guessSource(t.url); if (t.email === undefined) t.email = ''; });
     oc.follow.forEach(pipeNorm);
@@ -202,11 +202,70 @@
       return old ? migrate(JSON.parse(old), Date.now()) : null;
     } catch (e) { return null; }
   }
+  /* ---- Global undo / redo (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y) for the outreach lists: removing, moving, follow-ups, edits ---- */
+  var DEL_MS = 7 * 86400000, UH_MAX = 60, uStack = [], rStack = [], lastSnap = null, uBusy = false, uListen = null;
+  var STG_LBL = { A: 'Waiting for reply', B: 'Replied', C: 'Pitched', D: 'Closed' };
+  function undoSnap() { var o = S.outreach; return JSON.stringify({ todo: o.todo, follow: o.follow, deleted: o.deleted }); }
+  function undoBase() { lastSnap = S ? undoSnap() : null; uStack = []; rStack = []; }
+  function nm(x) { return String((x && (x.name || x.url)) || 'channel').slice(0, 40); }
+  function undoLabel(a, b) {
+    var A = JSON.parse(a), B = JSON.parse(b), pm = {}, cm = {};
+    A.todo.forEach(function (x) { pm[x.id] = { x: x, k: 'todo' }; }); A.follow.forEach(function (x) { pm[x.id] = { x: x, k: 'follow' }; });
+    B.todo.forEach(function (x) { cm[x.id] = { x: x, k: 'todo' }; }); B.follow.forEach(function (x) { cm[x.id] = { x: x, k: 'follow' }; });
+    var gone = Object.keys(pm).filter(function (i) { return !cm[i]; }), add = Object.keys(cm).filter(function (i) { return !pm[i]; });
+    if (gone.length) return gone.length > 1 ? 'removed ' + gone.length + ' channels' : 'removed ' + nm(pm[gone[0]].x);
+    if (add.length) { var rest = A.deleted.some(function (d) { return d.rec && d.rec.id === add[0]; }); return (rest ? 'restored ' : 'added ') + (add.length > 1 ? add.length + ' channels' : nm(cm[add[0]].x)); }
+    var ch = Object.keys(cm).filter(function (i) { return JSON.stringify(pm[i].x) !== JSON.stringify(cm[i].x); });
+    if (ch.length > 1) return 'changed ' + ch.length + ' channels';
+    if (!ch.length) return 'changed the lists';
+    var p = pm[ch[0]], c = cm[ch[0]], n = nm(c.x);
+    if (p.k !== c.k) return 'moved ' + n + ' to follow-ups';
+    if (p.x.stage !== c.x.stage) return 'moved ' + n + ' to ' + (STG_LBL[c.x.stage] || c.x.stage);
+    if (!!p.x.ni !== !!c.x.ni) return (c.x.ni ? 'marked not interested: ' : 'not interested removed: ') + n;
+    var cnt = function (f) { return (f.log || []).length + (f.logB || []).length + (f.logC || []).length + (f.ex || []).length; };
+    if (c.k === 'follow' && cnt(p.x) !== cnt(c.x)) return (cnt(c.x) > cnt(p.x) ? 'follow-up done: ' : 'follow-up taken back: ') + n;
+    if (c.k === 'follow' && (p.x.status !== c.x.status || p.x.wait !== c.x.wait || p.x.snooze !== c.x.snooze || p.x.due !== c.x.due)) return 'follow-up changed: ' + n;
+    return 'edited ' + n;
+  }
+  function purgeDeleted() {
+    var o = S.outreach, now = Date.now(), n = o.deleted.length;
+    o.deleted = o.deleted.filter(function (d) { return d && d.rec && now - d.at < DEL_MS; });
+    if (o.deleted.length !== n) { lastSnap = undoSnap(); try { root.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  }
+  function undoTrack() {
+    if (!S || !S.outreach) return;
+    var s = undoSnap();
+    if (lastSnap === null) { lastSnap = s; return; }
+    if (uBusy || s === lastSnap) { lastSnap = s; return; }
+    uStack.push({ s: lastSnap, l: undoLabel(lastSnap, s) }); if (uStack.length > UH_MAX) uStack.shift();
+    rStack = []; lastSnap = s;
+  }
+  function undoStep(redo) {
+    var from = redo ? rStack : uStack, to = redo ? uStack : rStack; if (!from.length) return null;
+    var e = from.pop(), cur = undoSnap(), d = JSON.parse(e.s);
+    to.push({ s: cur, l: e.l });
+    uBusy = true; S.outreach.todo = d.todo; S.outreach.follow = d.follow; S.outreach.deleted = d.deleted; save(); uBusy = false; lastSnap = e.s;
+    return { label: e.l, undo: uStack.length, redo: rStack.length };
+  }
+  function undo() { return undoStep(false); }
+  function redo() { return undoStep(true); }
+  function undoCan() { return { undo: uStack.length, redo: rStack.length }; }
+  function deletedList() { purgeDeleted(); var now = Date.now(); return S.outreach.deleted.map(function (d) { return { rec: d.rec, kind: d.kind, at: d.at, days: Math.max(1, Math.ceil((d.at + DEL_MS - now) / 86400000)) }; }).sort(function (a, b) { return b.at - a.at; }); }
+  function stashDeleted(x, kind) { S.outreach.deleted = S.outreach.deleted.filter(function (d) { return d.rec.id !== x.id; }); S.outreach.deleted.push({ kind: kind, at: Date.now(), rec: JSON.parse(JSON.stringify(x)) }); }
+  function restoreDeleted(id) {
+    var d = S.outreach.deleted.filter(function (z) { return z.rec.id === id; })[0]; if (!d) return false;
+    S.outreach.deleted = S.outreach.deleted.filter(function (z) { return z !== d; });
+    var l = d.kind === 'follow' ? S.outreach.follow : S.outreach.todo;
+    if (!l.some(function (x) { return x.id === id; })) l.push(d.rec);
+    save(); return true;
+  }
+  function forgetDeleted(id) { var n = S.outreach.deleted.length; S.outreach.deleted = S.outreach.deleted.filter(function (z) { return z.rec.id !== id; }); if (S.outreach.deleted.length !== n) { save(); return true; } return false; }
   function save() {
+    undoTrack();
     try { root.localStorage.setItem(KEY, JSON.stringify(S)); memoryOnly = false; }
     catch (e) { memoryOnly = true; }
   }
-  function reload() { var o = readStore(); if (o) S = normalize(o); return S; }
+  function reload() { var o = readStore(); if (o) { S = normalize(o); lastSnap = undoSnap(); } return S; }
 
   function ensureDay(now, fromMidnight) {
     var k = dayKey(now);
@@ -761,6 +820,7 @@
   }
   function removeTodo(id) {
     var n = S.outreach.todo.length;
+    var gone = S.outreach.todo.filter(function (t) { return t.id === id; })[0]; if (gone) stashDeleted(gone, 'todo');
     S.outreach.todo = S.outreach.todo.filter(function (t) { return t.id !== id; });
     if (S.outreach.todo.length !== n) { save(); return true; } return false;
   }
@@ -1067,6 +1127,7 @@
   /* Deletes a follow-up entry; optionally also takes its +1 out of the outreach score. */
   function removeFollow(id, alsoScore) {
     var x = S.outreach.follow.filter(function (y) { return y.id === id; })[0]; if (!x) return false;
+    stashDeleted(x, 'follow');
     S.outreach.follow = S.outreach.follow.filter(function (y) { return y.id !== id; });
     if (alsoScore && x.ms) outreachRemoveClick(x.ms);
     save(); return true;
@@ -2088,7 +2149,7 @@
   root.TSA = {
     noteBox: noteBox, timeline: timeline, ACTS: ACTS, BEEP_ACTS: BEEP_ACTS, NOTE_ACTS: NOTE_ACTS, META: META, WORK_SEC: WORK_SEC, pad: pad,
     dayKey: dayKey, addDays: addDays, keyToDate: keyToDate, fmtDur: fmtDur,
-    boot: boot, get: function () { return S; }, reload: reload, save: save,
+    boot: boot, get: function () { if (lastSnap === null && S) lastSnap = undoSnap(); return S; }, undo: undo, redo: redo, undoCan: undoCan, deletedList: deletedList, restoreDeleted: restoreDeleted, forgetDeleted: forgetDeleted, reload: reload, save: save,
     storageOK: function () { return !memoryOnly; },
     switchTo: switchTo, newBlock: newBlock, setRange: setRange, rangeExport: rangeExport, download: download, setNote: setNote, setNoteAt: setNoteAt, noteTarget: noteTarget, allNotes: allNotes, heartbeat: heartbeat, tick: tick,
     STAGE_LABEL: STAGE_LABEL, followPhase: followPhase, isWaiting: isWaiting,

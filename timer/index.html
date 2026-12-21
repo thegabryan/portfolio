@@ -489,6 +489,25 @@
     S.segments.forEach(function (g) { if (g && refs[g.act] && !refs[g.act].nbtn.disabled && (!best || g.start > best.start)) best = g; });
     return best ? refs[best.act].nbtn : null;
   }
+  /* Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y: undo and redo for the outreach lists (not while typing in a box, so text undo keeps working) */
+  var undoToast = function (kind, o) {
+    var old = document.getElementById('undoToast'); if (old) old.remove();
+    var el = document.createElement('div'); el.id = 'undoToast'; el.className = 'undotoast'; el.setAttribute('role', 'status');
+    el.innerHTML = '<span>' + (kind === 'undo' ? '↩ Undone: ' : kind === 'redo' ? '↪ Redone: ' : '') + esc(o.label || o.text || '') + '</span>' + (o.can ? '<button type="button" class="ghost">' + (kind === 'undo' ? 'Redo' : 'Undo') + '</button>' : '');
+    var b = el.querySelector('button'); if (b) b.addEventListener('click', function () { doUndo(kind === 'undo'); });
+    var od = [].slice.call(document.querySelectorAll('dialog[open]')).pop(); (od || document.body).appendChild(el); clearTimeout(undoToast.t); undoToast.t = setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 300); }, 5000);
+  };
+  var doUndo = function (redo) {
+    var r = redo ? TSA.redo() : TSA.undo();
+    if (!r) { undoToast('', { text: redo ? 'Nothing to redo' : 'Nothing to undo' }); return; }
+    S = TSA.get(); lastLstHtml = ''; renderFollow(); try { window.dispatchEvent(new CustomEvent('tsa-videos-changed')); } catch (e) {}
+    undoToast(redo ? 'redo' : 'undo', { label: r.label, can: true });
+  };
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || typingIn(e.target)) return;
+    var k = (e.key || '').toLowerCase();
+    if (k === 'z' || k === 'y') { e.preventDefault(); doUndo(k === 'y' || e.shiftKey); }
+  });
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
     if (typingIn(e.target) || $('noteDlg').open) return;
@@ -654,7 +673,7 @@
     if (kind === 'todo') star += '<button type="button" class="ghost lastb' + (x.last ? ' on' : '') + '" data-last="' + x.id + '" title="' + (x.last ? 'Marked: reach out to this one last (click to remove)' : 'Reach out to this one last (it goes to the bottom of the list)') + '" aria-pressed="' + !!x.last + '">' + (x.last ? '⏬' : '⬇️') + '</button>';
     return '<div class="lrow lrow2' + (TSA.newVideos(x).length ? ' hasnew' : '') + (x.fav ? ' fav' : '') + (flashId === x.id ? ' lflash' : '') + '" data-id="' + esc(x.id) + '"><div class="lmain">' + leadHtml(x) + '</div><div class="lbtns">' + star + chatBtns(x) + btns + pencil(x.id) + '</div><div class="lrest">' + muted + '</div></div>';
   }
-  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested'], ['wait', '⏳ Revisit later']];
+  var STAGE_TABS = [['due', 'Follow up now'], ['todo', 'Reach out'], ['new', '🎬 New videos'], ['fav', '⭐ Favorites'], ['A', 'Waiting for reply'], ['B', 'Replied'], ['C', 'Pitched'], ['D', 'Closed'], ['ni', 'Not interested'], ['wait', '⏳ Revisit later'], ['del', '🗑 Deleted']];
   var FILTER_TABS = { 'new': 1, fav: 1 };   // shown in their own thin row above the process tabs
   var lstQ = '', flashId = '', lstSort = 'new', lstEm = '';
   try { lstEm = localStorage.getItem('tsa2_lstem') || ''; } catch (e) {}
@@ -701,10 +720,12 @@
   function todoRow(t) {
     return row(t, 'todo', [stageOf(t, 'todo'), '', '', 'added ' + dayLbl(t.added), t.source], '');
   }
+  var STG_NAME = { A: 'Waiting for reply', B: 'Replied', C: 'Pitched', D: 'Closed' };
   var lastTabsHtml = '';
   function paintLists() {
     var now = Date.now(), html = '', fl = TSA.followList(), td = TSA.todoList(), q = lstQ.trim().toLowerCase();
     var cnt = { due: TSA.followDue(now).length, todo: td.length, 'new': TSA.newVideoEntries().length, fav: td.concat(fl).filter(function (x) { return x.fav; }).length, em: td.concat(fl).filter(function (x) { return TSA.emailsOf(x).length; }).length, noem: td.concat(fl).filter(function (x) { return !TSA.emailsOf(x).length; }).length };
+    cnt.del = TSA.deletedList().length;
     ['A', 'wait', 'B', 'C', 'D', 'ni'].forEach(function (t) { cnt[t] = fl.filter(function (f) { return inTab(f, t); }).length; });
     var tabBtn = function (t) {
       return '<button type="button" class="ghost' + (!q && t[0] === lstTab ? ' on' : '') + (t[0] === 'due' && cnt.due ? ' hot' : '') + '" data-t="' + t[0] + '">' + t[1] + ' <i class="tcount">' + cnt[t[0]] + '</i></button>';
@@ -716,6 +737,12 @@
       var res = td.filter(function (x) { return hit(x, 'todo'); }).map(function (x) { return todoRow(x); })
         .concat(fl.filter(function (x) { return hit(x, 'follow'); }).sort(function (a, b) { return (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || a.due - b.due; }).map(function (f) { return followRow(f, now); }));
       html = '<p class="muted lstinfo">' + res.length + ' result' + (res.length === 1 ? '' : 's') + ' for “' + esc(lstQ.trim()) + '” in every list</p>' + (res.length ? res.join('') : '<p class="muted">Nobody matches. Clear the box to go back to the tabs.</p>');
+    } else if (lstTab === 'del') {
+      var dl = TSA.deletedList();
+      html = '<p class="muted lstinfo">Removed channels are kept 7 days, then deleted for good. Ctrl+Z also brings back the last one.</p>' + (dl.length ? dl.map(function (o) {
+        var r = o.rec, hasU = /^https?:\/\//i.test(r.url || '');
+        return '<div class="lrow lrow2 delrow"><div class="lmain"><div class="lwho"><b>' + (hasU ? '<a class="lnm" href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.name || r.url) + '</a>' : esc(r.name || r.url || 'Channel')) + '</b> <span class="muted">' + (o.kind === 'follow' ? esc(STG_NAME[r.stage] || 'Follow-ups') : 'Reach out') + ' · removed ' + agoLbl(o.at) + ' · <b>' + o.days + ' day' + (o.days === 1 ? '' : 's') + ' left</b></span></div></div><div class="lbtns"><button type="button" class="primary" data-dres="' + esc(r.id) + '">↩ Restore</button><button type="button" class="ghost" data-dfor="' + esc(r.id) + '" title="Delete it for good now">Delete now</button></div></div>';
+      }).join('') : '<p class="muted">Nothing deleted lately.</p>');
     } else if (lstTab === 'due') {
       var act = sortLst(TSA.followDue(now));
       html = act.length ? act.map(function (f) { return followRow(f, now); }).join('') : '<p class="muted">Nothing due now. 🎉 Follow-ups from every stage show up here when their day comes.</p>';
@@ -788,6 +815,8 @@
     $('lstDlg').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) { if (e.target === $('lstDlg')) $('lstDlg').close(); return; }
       var d = t.dataset;
+      if (d.dres) { TSA.restoreDeleted(d.dres); S = TSA.get(); lastLstHtml = ''; renderFollow(); return; }
+      if (d.dfor) { if (confirm('Delete this channel for good? It cannot be brought back.')) { TSA.forgetDeleted(d.dfor); S = TSA.get(); lastLstHtml = ''; renderFollow(); } return; }
       if (d.vids) { openLinks(d.vids, 'vids'); return; }
       if (d.vidsSeen) { TSA.feedSeenNow(d.vidsSeen); S = TSA.get(); lastLstHtml = ''; renderFollow(); window.dispatchEvent(new CustomEvent('tsa-videos-changed')); return; }
       if (d.links) { openLinks(d.links); return; }
@@ -1059,7 +1088,7 @@
         var isYt = hasUrl && /(^|\.)youtube\.com$|(^|\.)youtu\.be$/i.test(hostOf(x.url)), pic = TSA.picFor(x), letter = (x.name || x.url || '?').replace(/^\W+/, '').charAt(0).toUpperCase() || '?';
         var nv = TSA.newVideos(x).length, hasMore = !!(x.note || TSA.videosFor(x).length);
         ytHtml = '<div class="ytcard"><div class="linkrow gmrow ytrow" data-virtual="1"><span class="av ytav" data-l="' + esc(letter) + '">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span>' +
-          '<div class="lkmain"><b>' + esc(x.name || x.url || 'Creator') + '</b>' + (hasUrl ? (x.stage ? '<div class="muted">📤 Last message sent ' + agoLbl(TSA.lastSentAt(x)) + '</div>' : '') + '<div class="muted ytpre">' + favImg(isYt ? 'youtube.com' : hostOf(x.url)) + ' ' + esc(String(x.url).replace(/^https?:\/\/(www\.)?/i, '')) + '</div>' : '') + '</div>' +
+          '<div class="lkmain"><b>' + esc(x.name || x.url || 'Creator') + '</b>' + (TSA.subsFor(x) != null ? ' <span class="subsn" title="Subscribers: ' + TSA.subsFor(x).toLocaleString('en-US') + '">👥 ' + TSA.subsLabel(TSA.subsFor(x)) + '</span>' : '') + (hasUrl ? (x.stage ? '<div class="muted">📤 Last message sent ' + agoLbl(TSA.lastSentAt(x)) + '</div>' : '') + '<div class="muted ytpre">' + favImg(isYt ? 'youtube.com' : hostOf(x.url)) + ' ' + esc(String(x.url).replace(/^https?:\/\/(www\.)?/i, '')) + '</div>' : '') + '</div>' +
           '<div class="lbtns">' + (hasUrl ? '<a class="ghost chatlink" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (isYt ? 'Open ↗' : 'Open ↗') + '</a><button type="button" class="ghost" data-yt-copy="1" title="Copy the channel link">Copy</button>' : '') + '</div></div>' +
           '<div class="ytmorebar"><button type="button" class="ghost detb' + (emOpen ? ' on' : '') + '" data-em-more="1" aria-expanded="' + emOpen + '" title="Emails of this creator">' + (emOpen ? '▾' : '▸') + ' ✉️ Emails' + (TSA.emailsOf(x).length ? ' · ' + TSA.emailsOf(x).length : '') + '</button>' +
           '<button type="button" class="ghost detb' + (ytOpen ? ' on' : '') + '" data-yt-more="1" aria-expanded="' + ytOpen + '" title="Notes about this creator">' + (ytOpen ? '▾' : '▸') + ' 📝 Notes' + (TSA.noteUnseen(x) ? ' · <b>new</b>' : '') + '</button>' +

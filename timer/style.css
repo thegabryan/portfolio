@@ -814,3 +814,8 @@ a.av:hover { outline: 2px solid #3ea6ff; }
 .lstdlg a.lnm::after { content: ""; position: absolute; inset: -4px -6px; z-index: 1; border-radius: 10px; }
 .lstdlg .lmain:has(a.lnm):hover { background: rgba(128,128,128,.22); }
 .lstdlg .lmain a:not(.lnm), .lstdlg .lmain button, .lstdlg .lmain .bd, .lstdlg .lmain .subs { position: relative; z-index: 2; }
+
+.undotoast { position: fixed; left: 16px; bottom: 16px; z-index: 99999; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-left: 5px solid #3b82f6; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.28); font-size: 14px; max-width: min(420px, calc(100vw - 32px)); animation: utin .28s cubic-bezier(.22,1,.36,1); transition: opacity .3s, transform .3s; }
+.undotoast.out { opacity: 0; transform: translateY(12px); }
+@keyframes utin { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+.delrow .lmain { display: block; }
