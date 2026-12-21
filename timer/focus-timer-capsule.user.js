@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Focus Timer Capsule
 // @namespace    local.focus-timer-capsule
-// @version      2.30
+// @version      2.31
 // @description  Link to your Focus Timer (gabryan.com/timer): a movable capsule with the running timer on every page, a per-site "switch timer?" prompt, and timer notes / day summaries sent to Url Notes.
 // @match        *://*/*
 // @run-at       document-idle
@@ -401,7 +401,8 @@
         .plus:hover { background:rgba(0,0,0,.18); }
         .chatb { all:unset; cursor:pointer; min-width:20px; height:20px; padding:0 5px; border-radius:999px; text-align:center; line-height:20px; font-size:12px; font-weight:600; color:#444; background:rgba(0,0,0,.08); max-width:120px; overflow:hidden; text-overflow:ellipsis; }
         .chatb:hover { background:rgba(0,0,0,.18); } .chatb.linked { background:#cfe9d6; color:#1d6b35; }
-        .chatb .nm { display:none; } :host(:hover) .chatb .nm { display:inline; } :host(:hover) .chatb { max-width:220px; }
+        .chatb.linked { max-width:none; overflow:visible; display:inline-flex; align-items:center; }
+        .chatb .nm { display:inline-block; width:84px; overflow:hidden; white-space:nowrap; text-align:left; -webkit-mask-image:linear-gradient(90deg,#000 55%,transparent); mask-image:linear-gradient(90deg,#000 55%,transparent); }
         .face.ring .chatb { display:none; }
         #chats { width:430px; max-width:calc(100vw - 24px); }
         .addbar { margin:0 0 8px; } .addbar > button { all:unset; cursor:pointer; padding:4px 10px; border-radius:8px; border:1px solid #ccc; background:#f6f6f6; font-size:12px; font-weight:600; } .addbar > button:hover { background:#eaeaea; }
@@ -794,6 +795,7 @@
         h += '<div class="tabs">' + tabs.map(t => `<button data-tab="${t[0]}"${t[0] === cur[0] ? ' class="sel"' : ''}>${t[1]} (${list.filter(t[2]).length})</button>`).join('') + '</div>';
         h += '<input type="text" placeholder="Search channel…" data-q><div class="clist">';
         const g = f ? list.filter(c => (c.name + ' ' + (c.url || '')).toLowerCase().includes(f)) : list.filter(cur[2]);
+        if (lk.length) g.sort((x, y) => lk.some(c => c.id === y.id) - lk.some(c => c.id === x.id));   // channels this page is linked to go first
         if (fromCh) { const i = g.indexOf(fromCh); if (i > 0) g.unshift(g.splice(i, 1)[0]); }   // typing searches every channel, not only this tab
         h += f ? `<div class="small">Searching all ${list.length} channels</div>` : '';
         h += g.length ? g.map(c => {
