@@ -3286,7 +3286,13 @@ function renderBulkBar() {
   all.addEventListener('click', () => { document.querySelectorAll('#messages .message[data-id]').forEach(c => selected.add(c.dataset.id)); render(); });
   const done = el('button', 'btn primary', 'Done');
   done.addEventListener('click', () => { selecting = false; selected.clear(); render(); });
-  b.append(sel, rm, all, done);
+  const need = fn => () => { const f = notes.find(x => selected.has(x.id)); if (!f) { toast('Tick some notes first'); return; } fn(bulkOf(f, true)); };
+  const cp = el('button', 'btn', '📋 Copy'); cp.title = 'Copy all selected notes, a line of dashes between them'; cp.addEventListener('click', need(l => copyNotes(l, false)));
+  const cpp = el('button', 'btn', '📋＋ Prompt'); cpp.title = 'Copy the selected notes and add a prompt from your Prompt Library script at the end (you pick it)'; cpp.addEventListener('click', need(l => copyNotes(l, true)));
+  const dn = el('button', 'btn', '☑ Done'); dn.title = 'Mark all selected as done (click again on done ones to undo from a note)'; dn.addEventListener('click', need(l => bulkDone(l, !l.every(x => x.done))));
+  const pn = el('button', 'btn', '📌 Pin'); pn.addEventListener('click', need(l => bulkPin(l, !l.every(x => x.pinned))));
+  const tr = el('button', 'btn danger', '🗑 Trash'); tr.addEventListener('click', need(l => bulkTrash(l)));
+  b.append(sel, rm, cp, cpp, dn, pn, tr, all, done);
 }
 
 function openGroupDlg() {
@@ -3583,6 +3589,36 @@ function showTag(tag) {
   render();
 }
 
+/* several notes selected: whatever you do to one of them is done to all of them */
+const NOTE_SEP = '\n\n----------\n\n';
+function bulkOf(n, force) {
+  if (!force && !(selecting && selected.has(n.id) && selected.size > 1)) return [n];
+  const order = [...document.querySelectorAll('#messages .message[data-id]')].map(c => c.dataset.id);   // the order you see on screen
+  const list = notes.filter(x => selected.has(x.id)).sort((a, b) => { const i = order.indexOf(a.id), j = order.indexOf(b.id); return (i < 0 ? 1e9 : i) - (j < 0 ? 1e9 : j); });
+  return list.length ? list : [n];
+}
+const joinNotes = list => list.map(x => String(x.text || '').trim()).join(NOTE_SEP);
+function copyNotes(list, withPrompt) {
+  const text = list.length > 1 ? joinNotes(list) : String(list[0].text || '');
+  copyText(text);
+  // "+ prompt": the Prompt Library userscript (if installed) shows its prompt list and puts notes + the chosen prompt on the clipboard itself.
+  // Only the note text goes to it; your prompts never reach this page.
+  if (withPrompt) document.dispatchEvent(new CustomEvent('personal-prompt-library-append', { detail: text }));
+}
+function bulkDone(list, on) { list.forEach(x => { if (on) x.done = true; else delete x.done; }); persist(); render(); toast(`${on ? 'Marked done' : 'Back to normal'}: ${list.length} note${list.length === 1 ? '' : 's'}`, null, null, 1800); }
+function bulkPin(list, on) {
+  const ids = new Set(list.map(x => x.id)); list.forEach(x => { x.pinned = on; });
+  if (on) { const moved = notes.filter(x => ids.has(x.id)); notes.splice(0, notes.length, ...moved, ...notes.filter(x => !ids.has(x.id))); }
+  persist(); render();
+}
+function bulkTrash(list) {
+  const old = notes.slice(), tr = trash.slice(), ids = new Set(list.map(x => x.id));
+  const moved = notes.filter(x => ids.has(x.id)); moved.forEach(x => { x.deletedAt = Date.now(); });
+  notes.splice(0, notes.length, ...notes.filter(x => !ids.has(x.id))); trash.unshift(...moved);
+  selected.clear(); persist(); render();
+  toast(`${moved.length} notes moved to trash`, 'Undo', () => { moved.forEach(x => delete x.deletedAt); notes.splice(0, notes.length, ...old); trash.splice(0, trash.length, ...tr); persist(); render(); });
+}
+
 function copyText(text) {
   const done = () => toast('Copied to clipboard', null, null, 1800);
   if (navigator.clipboard && window.isSecureContext) {
@@ -3859,13 +3895,13 @@ function makeCard(n, opts) {
   if (view !== 'trash') {
     const canMove = sortMode === 'manual';
     actions.append(
-      iconBtn(ICON.pin, n.pinned ? 'Unpin' : 'Pin to top', () => togglePin(n), { cls: n.pinned ? 'on' : '' }),
-      iconBtn('☑', n.done ? 'Not done: back to normal' : 'Done: grey it out', () => toggleDone(n), { cls: n.done ? 'on' : '' }),
+      iconBtn(ICON.pin, n.pinned ? 'Unpin' : 'Pin to top', () => { const b = bulkOf(n); b.length > 1 ? bulkPin(b, !n.pinned) : togglePin(n); }, { cls: n.pinned ? 'on' : '' }),
+      iconBtn('☑', n.done ? 'Not done: back to normal' : 'Done: grey it out', () => { const b = bulkOf(n); b.length > 1 ? bulkDone(b, !n.done) : toggleDone(n); }, { cls: n.done ? 'on' : '' }),
       iconBtn('↑', canMove ? 'Move up' : 'Moving needs "Manual order" and no active search', () => moveNote(n, -1), { cls: 'arrow', disabled: !opts.canUp }),
       iconBtn('↓', canMove ? 'Move down' : 'Moving needs "Manual order" and no active search', () => moveNote(n, 1), { cls: 'arrow', disabled: !opts.canDown }),
       iconBtn('✎', 'Edit', () => enterEdit(card, n), { cls: 'edit-icon' }),
-      iconBtn(ICON.copy, 'Copy text', () => copyText(n.text)),
-      iconBtn(ICON.trash, 'Move to trash', () => deleteNote(n), { cls: 'danger' })
+      iconBtn(ICON.copy, 'Copy text (with several notes selected: copies all of them, with a line between them)', () => copyNotes(bulkOf(n), false)),
+      iconBtn(ICON.trash, 'Move to trash', () => { const b = bulkOf(n); b.length > 1 ? bulkTrash(b) : deleteNote(n); }, { cls: 'danger' })
     );
   } else {
     actions.append(
